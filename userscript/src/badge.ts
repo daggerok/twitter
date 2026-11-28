@@ -1,9 +1,10 @@
 /// <reference lib="esnext" />
-// Fixed corner badge on x.com profiles: status, posts seen and new, elapsed, Start (full / new), Stop, Settings, JSON.
-import type { RunMode } from './gm';
+// Fixed corner badge on x.com profiles: status, posts seen, elapsed, and the buttons ⬇ Read, 👀 Watch, 🛑 Stop, 🔔, {} JSON,
+// ⚙ Settings, 🐞. One Read, the fidelity-accounts way (owner 2026-11-28: "only watch like we have in fidelity, full refresh
+// can be triggered if we have removed tables"): how far it goes is decided by the sheet, not by a second button.
 
 export type BadgeActions = {
-  start: (mode: RunMode) => void;
+  read: () => void;
   stop: () => void;
   watch: () => void;
   notify: () => void;
@@ -23,7 +24,6 @@ const css = `
 #${HOST_ID} button{cursor:pointer;border:1px solid #38444d;background:#1d9bf0;color:#fff;border-radius:50%;width:32px;height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:15px;line-height:1;font-weight:700}
 #${HOST_ID} button.sec{background:transparent;color:#e7e9ea}
 #${HOST_ID} button.stop{background:#f4212e}
-#${HOST_ID} button.full{background:#00ba7c}
 #${HOST_ID} button.watch{background:#ffd400;color:#0f1419;opacity:.4}
 #${HOST_ID} button.watch.on{opacity:1}
 #${HOST_ID} button.json{background:transparent;color:#00ba7c;font-weight:800}
@@ -74,10 +74,8 @@ export class Badge {
       bar.appendChild(b);
     };
     // every button is a circle with an icon; the title is the tooltip on hover
-    mk('new', '＋', '', () => this.actions.start('incremental'));
-    this.buttons.new.title = 'New: sync the new posts only (incremental)';
-    mk('full', '↻', 'full', () => this.actions.start('full'));
-    this.buttons.full.title = 'Full: the whole timeline again, down to the oldest post';
+    mk('read', '⬇', '', () => this.actions.read());
+    this.buttons.read.title = 'Read: the new posts, down to the ones the sheet already has. Everything, when the sheet has none of this profile tab (a new or deleted tab)';
     mk('watch', '👀', 'watch', () => this.actions.watch());
     this.buttons.watch.title = 'Watch (toggle): reload the profile every N minutes (⚙) and sync the new posts; click again or 🛑 to end it';
     mk('stop', '🛑', 'stop', () => this.actions.stop());
@@ -104,8 +102,7 @@ export class Badge {
 
   setRunning(running: boolean): void {
     if (!this.root) return;
-    this.buttons.new.disabled = running;
-    this.buttons.full.disabled = running;
+    this.buttons.read.disabled = running;
     this.buttons.watch.disabled = running;
     this.buttons.stop.disabled = !running;
   }

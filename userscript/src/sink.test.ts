@@ -1,7 +1,8 @@
 /// <reference types="bun" />
 /// <reference lib="esnext" />
 import { describe, expect, test } from 'bun:test';
-import { pickFrontier, unfinishedAfter } from './sink';
+import { samplePost } from '../../shared/post.test';
+import { pickFrontier, sheetFrontier, unfinishedAfter } from './sink';
 
 describe('where an incremental run stops', () => {
   test('the viewer\'s id of the tab wins, the own memory serves when the viewer has none', () => {
@@ -31,5 +32,24 @@ describe('where an incremental run stops', () => {
     expect(unfinishedAfter('full', 'end_of_timeline', '', '500')).toBe('');
     // a lower frontier from the sheet (a hole to refill) is never raised by the unfinished one
     expect(pickFrontier('posts', { posts: '300' }, '', '500')).toBe('300');
+  });
+});
+
+describe('one Read button: the sheet decides how far a read goes', () => {
+  const now = Date.parse('2026-11-28T12:00:00.000Z');
+  const row = (id: string, type: 'post' | 'reply' | 'repost', handle = 'Acc') => samplePost({ id, type, handle, created_at: '2026-11-20T00:00:00.000Z' });
+  test('an empty or deleted tab is read in full, whatever was read before', () => {
+    expect(sheetFrontier('Acc', 'posts', [], '', now)).toBe('');
+    expect(sheetFrontier('Acc', 'posts', [], '500', now)).toBe('');
+  });
+  test('a tab with rows is read down to its newest row of that profile tab', () => {
+    const rows = [row('300', 'post'), row('400', 'reply'), row('500', 'post'), row('450', 'repost')];
+    expect(['posts', 'replies', 'reposts'].map((t) => sheetFrontier('acc', t as 'posts', rows, '', now))).toEqual(['500', '400', '450']);
+    // posts stored, no reposts yet: the Reposts tab is read in full
+    expect(sheetFrontier('Acc', 'reposts', [row('300', 'post')], '', now)).toBe('');
+  });
+  test('rows of another author do not count, an unfinished run is finished', () => {
+    expect(sheetFrontier('Acc', 'posts', [row('900', 'post', 'Other'), row('300', 'post')], '', now)).toBe('300');
+    expect(sheetFrontier('Acc', 'posts', [row('620', 'post'), row('300', 'post')], '500', now)).toBe('500');
   });
 });
