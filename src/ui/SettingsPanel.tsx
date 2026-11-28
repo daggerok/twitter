@@ -16,7 +16,7 @@ import { spreadsheetId, spreadsheetUrl, tabOf } from '../sheets';
 import { GetStarted, Needs } from './GetStarted';
 import { MaskedField, RevealCopy } from './MaskedField';
 import { NotifySetting } from './NotifySetting';
-import { RepliesSetting, ThemeLanguageSetting } from './LookSettings';
+import { ThemeLanguageSetting } from './LookSettings';
 import { Section } from './Section';
 import { SettingRow } from './SettingRow';
 import type { Theme } from './ThemeButton';
@@ -28,7 +28,7 @@ export type SettingsPanelProps = {
   cfg: Config; setCfg: (f: (c: Config) => Config) => void;
   connected: boolean; email: string; busy: boolean; sheetTitle: string; handle: string; fieldHandle: string;
   script: string; notifyOn: boolean; canExport: boolean;
-  onConnect: () => void; onDisconnect: () => void; onCreate: () => void; onList: () => void; onRead: () => void;
+  onConnect: () => void; onDisconnect: () => void; onCreate: () => void; onList: () => void; onWatch: () => void;
   onImport: () => void; onExportCsv: () => void; onExportJson: () => void;
 };
 
@@ -64,7 +64,7 @@ export function SettingsPanel(p: SettingsPanelProps) {
       {!done && (
         <Section id="get-started" title={`🚀 ${t('Get started')}`} note={t('needs setup')} open={setupOpen} onToggle={() => fold('get-started', !setupOpen, setSetupOpen)}>
           <div ref={box} onBlur={settle} onKeyDown={(e) => { if (e.key === 'Enter') settle(); }}>
-            <GetStarted steps={steps} state={p.state} cfg={p.cfg} change={change} busy={p.busy} script={p.script} fieldHandle={p.fieldHandle} onConnect={p.onConnect} onCreate={p.onCreate} onRead={p.onRead} />
+            <GetStarted steps={steps} state={p.state} cfg={p.cfg} change={change} busy={p.busy} script={p.script} fieldHandle={p.fieldHandle} onConnect={p.onConnect} onCreate={p.onCreate} onWatch={p.onWatch} />
           </div>
         </Section>
       )}
@@ -129,7 +129,6 @@ export function SettingsPanel(p: SettingsPanelProps) {
         <div className="setting-rows">
           <ThemeLanguageSetting theme={p.theme} />
           <NotifySetting on={p.notifyOn} userscript={p.script} />
-          <RepliesSetting on={p.cfg.withReplies} onChange={(on) => change({ withReplies: on })} />
         </div>
       </Section>
     </div>

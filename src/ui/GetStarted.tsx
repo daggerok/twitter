@@ -36,7 +36,7 @@ export type GetStartedProps = {
   state: SetupState;      // the live state: the done marks
   cfg: Config; change: (p: Partial<Config>) => void;
   busy: boolean; script: string; fieldHandle: string;
-  onConnect: () => void; onCreate: () => void; onRead: () => void;
+  onConnect: () => void; onCreate: () => void; onWatch: () => void;
 };
 
 export function GetStarted(p: GetStartedProps) {
@@ -73,9 +73,9 @@ export function GetStarted(p: GetStartedProps) {
       </div>
     </> },
     read: { title: t('First profile read'), content: <>
-      <span>{t('Type a profile link or @handle in the top field and press Enter, then ⬇: the profile opens on x.com (log in there first), the badge in its corner scrolls it, and the posts come into your sheet and here.')}</span>
+      <span>{t('Type a profile link or @handle in the top field and press Enter, then 👀: the profile opens on x.com in one tab (log in there first), the badge in its corner reads it and watches it, and the posts come into your sheet and here. Later ↻ here asks that tab for the new posts.')}</span>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="btn sm primary" disabled={!p.state.script || !p.fieldHandle} onClick={p.onRead}>⬇ {p.fieldHandle ? t('Read @{handle}', { handle: p.fieldHandle }) : t('Read')}</button>
+        <button type="button" className="btn sm primary" disabled={!p.state.script || !p.fieldHandle} onClick={p.onWatch}>👀 {p.fieldHandle ? t('Open @{handle} on x.com', { handle: p.fieldHandle }) : t('Open on x.com')}</button>
         <Needs when={!p.state.script} text={t('needs the script installed first')} />
         <Needs when={!!p.state.script && !p.fieldHandle} text={t('type a profile in the top field first')} />
       </div>

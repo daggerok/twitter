@@ -26,7 +26,7 @@ export function LogConsole({ showLog, log, setLog, runStatus, outboxCount, canSt
                 {outboxCount > 0 && <span className="font-normal text-slate-600 dark:text-slate-300">📥 {canStore ? t('{n} captured posts waiting, storing…', { n: outboxCount }) : t('{n} captured posts waiting', { n: outboxCount })}</span>}
                 {handle && (
                   <span className="font-normal text-emerald-600 dark:text-emerald-400" data-synced-line>
-            {fromSheet ? <>☁️ {t('Synced to Google Sheets • tab:')} <span className="font-mono">{tabOf(handle)}</span></> : posts.length ? `💾 ${t('local copy')}` : '—'}{lastRun ? ` • ${t('last sync {at}: {mode}, {seen} seen, {reason} ({source})', { at: fmtDate(lastRun.finished_at, locale()), mode: lastRun.mode, seen: lastRun.posts_seen, reason: lastRun.stop_reason.replace(/_/g, ' '), source: lastRun.source === 'dom' ? t('{source}: fallback, press 🔄 with the current script', { source: 'dom' }) : lastRun.source || '?' })}` : ''}
+            {fromSheet ? <>☁️ {t('Synced to Google Sheets • tab:')} <span className="font-mono">{tabOf(handle)}</span></> : posts.length ? `💾 ${t('local copy')}` : '—'}{lastRun ? ` • ${t('last sync {at}: {mode}, {seen} seen, {reason} ({source})', { at: fmtDate(lastRun.finished_at, locale()), mode: lastRun.mode, seen: lastRun.posts_seen, reason: lastRun.stop_reason.replace(/_/g, ' '), source: lastRun.source === 'dom' ? t('{source}: fallback, read it again from the top with the current script: delete the tab {tab} or use the Tampermonkey menu', { source: 'dom', tab: tabOf(handle) }) : lastRun.source || '?' })}` : ''}
                   </span>
                 )}
               </div>

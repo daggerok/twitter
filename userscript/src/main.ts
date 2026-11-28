@@ -2,10 +2,12 @@
 // =========================================================================
 // Entry of the userscript. Two homes:
 // - x.com / twitter.com: install the fetch and XHR interceptor right away (document-start), then on a
-//   profile page mount the badge; a run is started by its buttons, the Tampermonkey menu or the url
-//   hash `#xsync=full` / `#xsync=incremental` that the viewer opens the profile with
+//   profile page mount the badge; a run is started by its buttons, the Tampermonkey menu, the url hash
+//   `#xsync=watch` that the viewer's 👀 opens the profile with (`full` and `incremental` of older links still work),
+//   or a read command that ↻ in the viewer leaves in Tampermonkey storage (shared/command.ts)
 // - the viewer (GitHub Pages or localhost): the postMessage bridge to Tampermonkey storage (bridge.ts)
 // =========================================================================
+import { COMMAND_KEY, freshCommand, readAllowed, readAtKey } from '../../shared/command';
 import { handleFromPath, sameHandle, tabOfPath, type Post } from '../../shared/post';
 import { WRITTEN_KEY } from '../../shared/written';
 import { Badge, downloadJson } from './badge';
@@ -25,11 +27,13 @@ import { knownNewestId, recordRun, rememberRun, setStatus, sheetFrontier, Sink, 
 const VERSION = scriptVersion();
 const IS_X = /(^|\.)(x|twitter)\.com$/.test(location.hostname);
 
-function readHashMode(): RunMode | null {
-  const m = /[#&]xsync=(full|incremental)/.exec(location.hash);
+/** `watch`: the viewer's 👀, the same as 👀 in the badge; `full` and `incremental`: links of older viewers. */
+type HashMode = RunMode | 'watch';
+function readHashMode(): HashMode | null {
+  const m = /[#&]xsync=(full|incremental|watch)/.exec(location.hash);
   if (!m) return null;
   try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
-  return m[1] === 'full' ? 'full' : 'incremental';
+  return m[1] === 'full' ? 'full' : m[1] === 'watch' ? 'watch' : 'incremental';
 }
 
 function onX(): void {
@@ -76,6 +80,7 @@ function onX(): void {
   const watching = (): Watch | null => { const w = gmGet<Watch | null>(KEYS.watch, null); return w && sameHandle(w.handle, handleFromPath(location.pathname) || '') ? w : null; };
   let watchTimer = 0;
   let planTimer = 0; // the pause before the next profile tab of a read is opened (plan.ts)
+  let bootTimer = 0; // a read the page load is about to start (the url hash, the next tab of a plan)
   let watchCountdown = 0;
   const scheduleWatch = () => {
     const w = watching();
@@ -97,15 +102,13 @@ function onX(): void {
       // between two profile tabs of a read: the walk ends here
       if (planTimer) { window.clearTimeout(planTimer); planTimer = 0; badge.setRunning(false); }
       gmDel(PLAN_KEY);
-      stopRequested = true; gmDel(KEYS.watch); window.clearInterval(watchCountdown); window.clearTimeout(watchTimer); badge.setWatch(''); badge.set(running ? 'stopping after this scroll…' : 'stopped');
+      stopRequested = true; gmDel(KEYS.watch); window.clearInterval(watchCountdown); window.clearTimeout(watchTimer); watchTimer = 0; badge.setWatch(''); badge.set(running ? 'stopping after this scroll…' : 'stopped');
     },
     // 👀 is a toggle: on = watch this profile (an incremental run now, then a reload every N minutes), off = end it
     watch: () => {
-      const h = handleFromPath(location.pathname);
-      if (!h || running) return;
-      if (watching()) { gmDel(KEYS.watch); window.clearInterval(watchCountdown); window.clearTimeout(watchTimer); badge.setWatch(''); badge.set('watch off'); return; }
-      gmSet(KEYS.watch, { handle: h, since: new Date().toISOString() });
-      void start('incremental');
+      if (!handleFromPath(location.pathname) || running) return;
+      if (watching()) { gmDel(KEYS.watch); window.clearInterval(watchCountdown); window.clearTimeout(watchTimer); watchTimer = 0; badge.setWatch(''); badge.set('watch off'); return; }
+      watchOn();
     },
     notify: () => { gmSet(NOTIFY_KEY, !notifying()); badge.notifying(notifying()); },
     settings: () => openSettings(() => badge.set('settings saved')),
@@ -115,6 +118,36 @@ function onX(): void {
     }),
     downloadJson: () => downloadJson(`x-${currentHandle || 'posts'}-${new Date().toISOString().slice(0, 10)}.json`, { version: VERSION, handle: currentHandle, account, posts: lastRunPosts }),
   }, VERSION);
+
+  /** 👀 on (the badge's, or the viewer's through `#xsync=watch`): the watch mark for this profile and a read now; a profile already watched just reads. */
+  function watchOn(): void {
+    const h = handleFromPath(location.pathname);
+    if (!h || running) return;
+    if (!watching()) gmSet(KEYS.watch, { handle: h, since: new Date().toISOString() });
+    if (planTimer) return; // between two profile tabs of a read: the walk goes on, Watch takes over at its end
+    void start('incremental');
+  }
+  const startFromHash = (mode: HashMode): void => { if (mode === 'watch') watchOn(); else void start(mode); };
+
+  // ↻ in the viewer (shared/command.ts): a fresh command for the profile this tab shows starts a normal read, which
+  // walks the profile tabs like ⬇. A command for another profile is left to its tab; a read going on, or about to
+  // start, already covers it. X does not scroll a hidden tab: a read taken in the background waits until it is shown
+  const takeCommand = (raw: unknown): void => {
+    const now = Date.now();
+    const c = freshCommand(raw, now);
+    const here = handleFromPath(location.pathname);
+    if (!c || !here || !sameHandle(c.handle, here)) return;
+    if (running || planTimer || bootTimer || watchTimer) return;
+    if (!readAllowed(gmGet<unknown>(readAtKey(c.handle), null), now)) return; // another tab of this profile took it
+    gmSet(readAtKey(c.handle), now);
+    gmDel(COMMAND_KEY);
+    window.clearInterval(watchCountdown); // a watched profile must not reload under this read; start() schedules Watch again at its end
+    // the viewer waits a few seconds for a running status of the profile: say it at once, the read itself first
+    // fetches the page and the sheet (sink.ts setStatus, the same shape start() uses)
+    setStatus({ state: 'running', handle: here, mode: 'incremental', seen: 0, fresh: 0, started_at: new Date(now).toISOString(), message: 'asked by the viewer', stop_reason: '' });
+    badge.set(`@${here}\nasked by the viewer: reading…`);
+    void start('incremental');
+  };
 
   const mountIfProfile = () => {
     const h = handleFromPath(location.pathname);
@@ -275,9 +308,13 @@ function onX(): void {
     // a read on its way through the profile tabs opened this page; a plan for another page or an old one is dropped
     const stored = freshPlan(gmGet<unknown>(PLAN_KEY, null), handleFromPath(location.pathname) || '', Date.now());
     const plan = stored && planIsMine(stored) ? stored : null;
-    if (hashMode) setTimeout(() => { void start(hashMode); }, 2500); // let the first timeline request answer
-    else if (plan && plan.tabs[0] === tabOfPath(location.pathname)) setTimeout(() => { void start(plan.mode, plan.auto, plan); }, 2500); // the next profile tab of a read
-    else if (watching()) watchTimer = window.setTimeout(() => { void start('incremental', true); }, 2500); // a watched profile just reloaded itself
+    if (hashMode) bootTimer = window.setTimeout(() => { bootTimer = 0; startFromHash(hashMode); }, 2500); // let the first timeline request answer
+    else if (plan && plan.tabs[0] === tabOfPath(location.pathname)) bootTimer = window.setTimeout(() => { bootTimer = 0; void start(plan.mode, plan.auto, plan); }, 2500); // the next profile tab of a read
+    else if (watching()) watchTimer = window.setTimeout(() => { watchTimer = 0; void start('incremental', true); }, 2500); // a watched profile just reloaded itself
+    // 👀 in the viewer again while this tab is its named window on the same profile: only the hash changes, no page load
+    window.addEventListener('hashchange', () => { const m = readHashMode(); if (m) startFromHash(m); });
+    // ↻ in the viewer: only commands that come while this tab is open, never one stored before it loaded
+    gmOnChange(COMMAND_KEY, takeCommand);
     // X is a single page app: watch the url
     let lastPath = location.pathname;
     setInterval(() => {
