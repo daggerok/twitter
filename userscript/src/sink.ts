@@ -7,7 +7,7 @@
 //   the viewer page hands it over (bridge.ts), the viewer writes it to Google Sheets and acks it
 // Nothing leaves the browser except the Sheets API calls.
 // =========================================================================
-import { compareIds, type Post, type ProfileTab } from '../../shared/post';
+import { compareIds, newestIds, sameHandle, type Post, type ProfileTab } from '../../shared/post';
 import { gmDel, gmGet, gmSet, KEYS, MAX_RUNS, newId, type Batch, type Run, type RunMode, type Status, type StopReason } from './gm';
 import type { DirectWriter } from './sheets-gm';
 
@@ -111,6 +111,18 @@ export function unfinishedAfter(mode: RunMode, stop: StopReason, frontier: strin
   if (stop === 'caught_up' || stop === 'end_of_timeline') return '';
   return mode === 'incremental' && frontier ? frontier : previous;
 }
+
+/**
+ * The frontier of a run that reads the sheet itself (a Google token is shared): the tab's rows are the only truth, the
+ * fidelity-accounts way ("a set whose tab is gone is written again"). An empty or deleted tab gives '' and so a full
+ * run, whatever this script remembers from earlier runs; rows of another author (a leak of old versions) do not count.
+ */
+export function sheetFrontier(handle: string, tab: ProfileTab, rows: Post[], unfinished: string, now = Date.now()): string {
+  return pickFrontier(tab, newestIds(rows.filter((p) => sameHandle(p.handle, handle)), now), '', unfinished);
+}
+
+/** The id an earlier run on this tab was heading for and did not reach ('' when none). */
+export const unfinishedOf = (handle: string, tab: ProfileTab): string => gmGet<string>(KEYS.unfinished(handle, tab), '');
 
 export function knownNewestId(handle: string, tab: ProfileTab): string {
   const meta = gmGet<{ newest?: Partial<Record<ProfileTab, string>> | null } | null>(KEYS.meta(handle), null);

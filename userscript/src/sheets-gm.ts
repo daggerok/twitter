@@ -111,4 +111,7 @@ export class DirectWriter {
   }
 
   get count(): number { return this.rows.size; }
+
+  /** Every row the tab held when the run started (and what the run wrote since). */
+  get posts(): Post[] { return Array.from(this.rows.values()).map((r) => r.post); }
 }

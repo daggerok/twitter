@@ -19,7 +19,7 @@ import { loadSettings } from './settings';
 import { fetchSsrPayloads } from './ssr';
 import { openSettings } from './settings-ui';
 import { DirectWriter, loadCreds } from './sheets-gm';
-import { knownNewestId, recordRun, rememberRun, setStatus, Sink } from './sink';
+import { knownNewestId, recordRun, rememberRun, setStatus, sheetFrontier, Sink, unfinishedOf } from './sink';
 
 const VERSION = scriptVersion();
 const IS_X = /(^|\.)(x|twitter)\.com$/.test(location.hostname);
@@ -90,7 +90,7 @@ function onX(): void {
     tick();
   };
   const badge = new Badge({
-    start: (mode) => { void start(mode); },
+    read: () => { void start('incremental'); },
     stop: () => { stopRequested = true; gmDel(KEYS.watch); window.clearInterval(watchCountdown); window.clearTimeout(watchTimer); badge.setWatch(''); badge.set(running ? 'stopping after this scroll…' : 'watch off'); },
     // 👀 is a toggle: on = watch this profile (an incremental run now, then a reload every N minutes), off = end it
     watch: () => {
@@ -151,7 +151,7 @@ function onX(): void {
     const startedAt = new Date().toISOString();
     const t0 = Date.now();
     const tab = tabOfPath(location.pathname);
-    const newestId = mode === 'incremental' ? knownNewestId(handle, tab) : '';
+    let newestId = mode === 'incremental' ? knownNewestId(handle, tab) : '';
     // direct writes when the viewer shared a fresh Google token (Tampermonkey storage), else the outbox
     let stored = 0;
     let inserted = 0;
@@ -164,6 +164,8 @@ function onX(): void {
       try {
         await w.prepare();
         sink.writer = w;
+        // the sheet decides how far a read goes: an empty or deleted tab means everything again
+        if (mode === 'incremental') newestId = sheetFrontier(handle, tab, w.posts, unfinishedOf(handle, tab));
         sink.onWritten = (ins, upd, err) => {
           stored += ins + upd;
           inserted += ins;
@@ -235,8 +237,8 @@ function onX(): void {
   const boot = () => {
     mountIfProfile();
     gmOnChange(NOTIFY_KEY, () => badge.notifying(notifying())); // switched in the viewer's Setup
-    gmMenu('X sync: sync new posts of this profile', () => { void start('incremental'); });
-    gmMenu('X sync: full sync of this profile', () => { void start('full'); });
+    gmMenu('X sync: read this profile (new posts; everything when the sheet has none)', () => { void start('incremental'); });
+    gmMenu('X sync: read everything again, down to the oldest post', () => { void start('full'); });
     gmMenu('X sync: settings', () => openSettings(() => badge.set('settings saved')));
     const hashMode = readHashMode();
     if (hashMode) setTimeout(() => { void start(hashMode); }, 2500); // let the first timeline request answer
