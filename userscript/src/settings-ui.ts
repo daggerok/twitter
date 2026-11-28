@@ -1,5 +1,6 @@
 /// <reference lib="esnext" />
 // A small in-page form for the run settings (stored with GM_setValue, never hard-coded).
+import { PLAN_TABS, TAB_NAME } from './plan';
 import { DEFAULTS, fromForm, loadSettings, saveSettings, type Settings } from './settings';
 
 const FIELDS: { key: keyof Settings; label: string }[] = [
@@ -43,6 +44,21 @@ export function openSettings(onSaved: (s: Settings) => void): void {
   cb.checked = s.withReplies;
   withReplies.append(cb, 'Include replies (the viewer opens /with_replies)');
   box.appendChild(withReplies);
+  // the profile tabs one read walks (plan.ts)
+  const tabsRow = document.createElement('div');
+  tabsRow.style.cssText = 'display:flex;gap:12px;align-items:center;flex-wrap:wrap';
+  tabsRow.append('A read walks:');
+  const tabBoxes = PLAN_TABS.map((tab) => {
+    const label = document.createElement('label');
+    label.style.cssText = 'display:flex;gap:4px;align-items:center';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = s.tabs.indexOf(tab) >= 0;
+    label.append(box, TAB_NAME[tab]);
+    tabsRow.appendChild(label);
+    return { tab, box };
+  });
+  box.appendChild(tabsRow);
   const bar = document.createElement('div');
   bar.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;margin-top:4px';
   const btn = (label: string, primary: boolean) => {
@@ -53,10 +69,10 @@ export function openSettings(onSaved: (s: Settings) => void): void {
     bar.appendChild(b);
     return b;
   };
-  btn('Defaults', false).onclick = () => { FIELDS.forEach((f) => { const i = inputs[f.key]; if (i) i.value = String(DEFAULTS[f.key]); }); cb.checked = DEFAULTS.withReplies; };
+  btn('Defaults', false).onclick = () => { FIELDS.forEach((f) => { const i = inputs[f.key]; if (i) i.value = String(DEFAULTS[f.key]); }); cb.checked = DEFAULTS.withReplies; tabBoxes.forEach((t) => { t.box.checked = DEFAULTS.tabs.indexOf(t.tab) >= 0; }); };
   btn('Cancel', false).onclick = () => wrap.remove();
   btn('Save', true).onclick = () => {
-    const saved = fromForm(Object.fromEntries(FIELDS.map((f) => [f.key, inputs[f.key]?.value ?? ''])), cb.checked);
+    const saved = fromForm(Object.fromEntries(FIELDS.map((f) => [f.key, inputs[f.key]?.value ?? ''])), cb.checked, tabBoxes.filter((t) => t.box.checked).map((t) => t.tab));
     saveSettings(saved);
     wrap.remove();
     onSaved(saved);

@@ -14,6 +14,7 @@ import { makeNotice, NOTICE_KEY, NOTICE_OK_MS, NOTIFY_KEY, runNotice, VIEWER_KEY
 import { gmDel, gmGet, gmMenu, gmNotify, gmOnChange, gmSet, hasGM, KEYS, newId, scriptVersion, type Run, type RunMode, type StopReason } from './gm';
 import { diag, installInterceptor } from './intercept';
 import { isTimelineOperation, parseTimeline, parseUser, type AccountInfo } from './parse';
+import { afterTab, freshPlan, isPlanTab, pathOf, PLAN_KEY, startPlan, TAB_NAME, type ReadPlan } from './plan';
 import { pageKey, runSync, TimelineFeed } from './scroll';
 import { loadSettings } from './settings';
 import { fetchSsrPayloads } from './ssr';
@@ -74,6 +75,7 @@ function onX(): void {
   type Watch = { handle: string; since: string };
   const watching = (): Watch | null => { const w = gmGet<Watch | null>(KEYS.watch, null); return w && sameHandle(w.handle, handleFromPath(location.pathname) || '') ? w : null; };
   let watchTimer = 0;
+  let planTimer = 0; // the pause before the next profile tab of a read is opened (plan.ts)
   let watchCountdown = 0;
   const scheduleWatch = () => {
     const w = watching();
@@ -91,7 +93,12 @@ function onX(): void {
   };
   const badge = new Badge({
     read: () => { void start('incremental'); },
-    stop: () => { stopRequested = true; gmDel(KEYS.watch); window.clearInterval(watchCountdown); window.clearTimeout(watchTimer); badge.setWatch(''); badge.set(running ? 'stopping after this scroll…' : 'watch off'); },
+    stop: () => {
+      // between two profile tabs of a read: the walk ends here
+      if (planTimer) { window.clearTimeout(planTimer); planTimer = 0; badge.setRunning(false); }
+      gmDel(PLAN_KEY);
+      stopRequested = true; gmDel(KEYS.watch); window.clearInterval(watchCountdown); window.clearTimeout(watchTimer); badge.setWatch(''); badge.set(running ? 'stopping after this scroll…' : 'stopped');
+    },
     // 👀 is a toggle: on = watch this profile (an incremental run now, then a reload every N minutes), off = end it
     watch: () => {
       const h = handleFromPath(location.pathname);
@@ -134,7 +141,13 @@ function onX(): void {
   };
 
   /** `auto`: started by Watch after its reload, not by a button, the menu or the viewer. */
-  async function start(mode: RunMode, auto = false): Promise<void> {
+  // The plan is continued only in the browser tab that walks it (a mark in that tab's sessionStorage, which survives the
+  // page loads of the walk): another x.com tab opened on the same profile meanwhile never starts reading by itself
+  const PLAN_MARK = 'xsync.plan';
+  const savePlan = (p: ReadPlan): void => { gmSet(PLAN_KEY, p); try { sessionStorage.setItem(PLAN_MARK, String(p.at)); } catch { /* blocked storage: the walk ends after this tab */ } };
+  const planIsMine = (p: ReadPlan): boolean => { try { return sessionStorage.getItem(PLAN_MARK) === String(p.at); } catch { return false; } };
+
+  async function start(mode: RunMode, auto = false, continued: ReadPlan | null = null): Promise<void> {
     const path = handleFromPath(location.pathname);
     if (!path || running) return;
     running = true;
@@ -151,6 +164,9 @@ function onX(): void {
     const startedAt = new Date().toISOString();
     const t0 = Date.now();
     const tab = tabOfPath(location.pathname);
+    // one read walks the profile tabs (plan.ts): this run is the plan's first tab, the next one is opened when it is done
+    const walk = continued || startPlan(handle, tab, settings.tabs, mode, auto, Date.now());
+    if (walk) savePlan(walk); else gmDel(PLAN_KEY);
     let newestId = mode === 'incremental' ? knownNewestId(handle, tab) : '';
     // direct writes when the viewer shared a fresh Google token (Tampermonkey storage), else the outbox
     let stored = 0;
@@ -225,12 +241,27 @@ function onX(): void {
       stored_in_sheet: sink.writer ? stored : 0,
     };
     recordRun(run);
-    announce(runNotice({ handle, posts: sink.posts.size, inserted, updated, direct: !!sink.writer, stop: result.stop, error: runError || writeError, auto }));
+    // the walk goes on to the next profile tab, or ends here with ONE notification over every tab it read
+    const step = walk ? afterTab(walk, { tab, stop: result.stop, posts: sink.posts.size, inserted, updated, failed: !!(runError || writeError) }, Date.now()) : null;
+    const sums = step ? step.plan : { posts: sink.posts.size, inserted, updated };
+    if (step && step.next) savePlan(step.plan);
+    else {
+      gmDel(PLAN_KEY);
+      announce(runNotice({ handle, posts: sums.posts, inserted: sums.inserted, updated: sums.updated, direct: !!sink.writer, stop: result.stop, error: runError || writeError, auto }));
+    }
     status('done', note, result.stop);
     running = false;
     badge.setRunning(false);
     badge.setJsonAvailable(lastRunPosts.length > 0);
     badge.set(`@${handle}\ndone: ${result.stop.replace(/_/g, ' ')}\n${sink.posts.size} posts (${result.source})\n${where()}${note ? `\n${note}` : ''}\n${sink.writer && !writeError ? 'open the viewer to see them' : 'open the viewer to store them'}`);
+    if (step && step.next) {
+      const next = step.next;
+      const secs = Math.max(1, Math.round(settings.restMinSec + Math.random() * (settings.restMaxSec - settings.restMinSec)));
+      badge.setRunning(true); // 🛑 stays live: it ends the walk
+      badge.set(`@${handle}\n${isPlanTab(tab) ? TAB_NAME[tab] : 'tab'} done: ${sink.posts.size} posts (${result.source})\n${where()}\nnext: ${TAB_NAME[next]} in ${secs} s`);
+      planTimer = window.setTimeout(() => { planTimer = 0; location.href = pathOf(handle, next); }, secs * 1000);
+      return;
+    }
     scheduleWatch();
   }
 
@@ -241,7 +272,11 @@ function onX(): void {
     gmMenu('X sync: read everything again, down to the oldest post', () => { void start('full'); });
     gmMenu('X sync: settings', () => openSettings(() => badge.set('settings saved')));
     const hashMode = readHashMode();
+    // a read on its way through the profile tabs opened this page; a plan for another page or an old one is dropped
+    const stored = freshPlan(gmGet<unknown>(PLAN_KEY, null), handleFromPath(location.pathname) || '', Date.now());
+    const plan = stored && planIsMine(stored) ? stored : null;
     if (hashMode) setTimeout(() => { void start(hashMode); }, 2500); // let the first timeline request answer
+    else if (plan && plan.tabs[0] === tabOfPath(location.pathname)) setTimeout(() => { void start(plan.mode, plan.auto, plan); }, 2500); // the next profile tab of a read
     else if (watching()) watchTimer = window.setTimeout(() => { void start('incremental', true); }, 2500); // a watched profile just reloaded itself
     // X is a single page app: watch the url
     let lastPath = location.pathname;
