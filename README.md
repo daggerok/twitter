@@ -70,7 +70,7 @@ jq -r '."Google Sheets Spreadsheet full URL"' google.json | pbcopy # Settings ->
 4. Open the userscript link above: a `.user.js` url is intercepted by Tampermonkey, which shows its install page with the script name, its grants and an Install button. Press Install (if the raw code opened instead: Tampermonkey icon, Dashboard, Utilities, Install from URL). Reload the viewer: the first dot on the toolbar turns green and the script step leaves Get started
 5. Type a handle in the top field, press Enter, then 👀. The profile opens on x.com with `#xsync=watch`, the corner badge scrolls the timeline and shows posts seen, elapsed time and a Stop button, and the rows go into the sheet as it reads; the viewer rereads the tab by itself
 
-Settings of a run (badge ⚙ or the Tampermonkey menu): max posts and max minutes (0 = no limit, the default: a run goes on until the timeline ends or you press Stop; when X answers with an error or the "Something went wrong" card the run waits 1, 2, 5, 10, then 15 minutes and clicks Retry itself until the posts come back), delay between scrolls (1.5 to 4 s), a rest every 20 scrolls (5 to 12 s), stop after 8 scrolls without new posts, replies too (the viewer then opens `/with_replies`)
+Settings of a run (badge ⚙ or the Tampermonkey menu): max posts and max minutes (0 = no limit, the default: a run goes on until the timeline ends or you press Stop; when X answers with an error or the "Something went wrong" card the run waits 1, 2, 5, 10, then 15 minutes and clicks Retry itself until the posts come back), delay between scrolls (1.5 to 4 s), a rest every 20 scrolls (5 to 12 s), stop after 8 scrolls without new posts, the Watch interval, and which profile tabs one read walks (Posts, Replies, Reposts)
 
 ## Viewer
 
