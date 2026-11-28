@@ -131,10 +131,6 @@ input[type=range].scale-slider::-moz-range-thumb{width:14px;height:14px;border-r
 .post-text{white-space:pre-wrap;overflow-wrap:anywhere}
 .post-text a{color:#047857;text-decoration:underline}
 .dark .post-text a{color:#34d399}
-details.setup > summary{list-style:none;cursor:pointer}
-details.setup > summary::-webkit-details-marker{display:none}
-details.setup > summary .chev{display:inline-block;transition:transform .18s ease}
-details.setup[open] > summary .chev{transform:rotate(90deg)}
 .log{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.7rem;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 
 /* ---- youtube-like shell: sticky toolbar with borderless icon buttons, settings and log panels that slide open ---- */
@@ -154,10 +150,11 @@ details.setup[open] > summary .chev{transform:rotate(90deg)}
 .dark .tb.rose{color:#fb7185}.dark .tb.rose:hover{background:rgba(244,63,94,.2)}
 /* the theme button, the youtube look: a yellow sun on the dark page */
 .dark .tb.sun{color:#facc15}.dark .tb.sun:hover{color:#fde047;background:#1e293b}
-/* a phone: eleven toolbar buttons (the language one too) fit one row of 358 px only at 32 px each with no gap */
-@media (max-width:639px){.tbar > .tb{width:2rem}}
+/* a phone: the toolbar buttons (eleven, twelve with 🚀) share one row of 358 px: each takes its grid cell, at most 32 px */
+@media (max-width:639px){.tbar > .tb{width:100%;max-width:2rem}}
 .dot{display:inline-block;width:.5rem;height:.5rem;border-radius:9999px}
-.ib{width:1.75rem;height:1.75rem;border-radius:.375rem;border:1px solid #cbd5e1;background:transparent;display:inline-flex;align-items:center;justify-content:center;font-size:.7rem;color:#64748b;flex:none}
+/* the 👁 and 📋 buttons of the settings, the fidelity-accounts size (the feed makes its own smaller, .feed .ib) */
+.ib{width:2.25rem;height:2.25rem;border-radius:.375rem;border:1px solid #cbd5e1;background:transparent;display:inline-flex;align-items:center;justify-content:center;font-size:1rem;color:#64748b;flex:none}
 .ib:hover{background:#f1f5f9}
 .dark .ib{border-color:#334155;color:#94a3b8}
 .dark .ib:hover{background:#334155}
@@ -170,6 +167,11 @@ details.setup[open] > summary .chev{transform:rotate(90deg)}
 .inp.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:500}
 .masked{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.05em;color:#059669}
 .dark .masked{color:#34d399}
+
+/* ---- ⚙️ Settings rows (src/ui/SettingRow.tsx): a column of rows; from sm up a grid, so the controls of a section share
+   one column and every text starts on one line (the row box leaves no box of its own there) ---- */
+.setting-rows{display:flex;flex-direction:column;gap:1rem}
+@media (min-width:640px){.setting-rows{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:1rem .75rem;align-items:center}.setting-rows>[data-setting-row]{display:contents}}
 
 /* ---- the 🔔 popups (src/ui/Notices.tsx, the fidelity-accounts ones): over the right end of the toolbar, in its surface ---- */
 .notices{position:absolute;right:1rem;top:.875rem;z-index:60;display:flex;flex-direction:column;gap:.5rem;width:min(26rem,calc(100% - 2rem));pointer-events:none}

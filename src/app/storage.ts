@@ -15,9 +15,6 @@ export function lsGet(key: string): string | null {
 export function lsSet(key: string, value: string): void {
   try { localStorage.setItem(key, value); } catch { /* quota or private mode */ }
 }
-export function lsDel(key: string): void {
-  try { localStorage.removeItem(key); } catch { /* ignore */ }
-}
 export function lsJson<T>(key: string, fallback: T): T {
   try { const raw = lsGet(key); return raw ? (JSON.parse(raw) as T) : fallback; } catch { return fallback; }
 }

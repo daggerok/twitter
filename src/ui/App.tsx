@@ -3,10 +3,10 @@
 // X Feed Sheets: the viewer of daggerok/twitter (GitHub Pages, no backend), the daggerok/youtube shell.
 //
 // - Sticky toolbar: the 𝕏 mark, the handle input (Enter or ➕ adds an account), borderless icon buttons:
-//   ⚙️ settings (slides open), status dots (userscript, Google) that toggle the log, ☁️ connect / 🔌 disconnect,
+//   🚀 Get started (only while a step is open), ⚙️ settings (slides open), status dots (userscript, Google) that toggle the log, ☁️ connect / 🔌 disconnect,
 //   ↻ reload every account from the sheet, 📥 CSV, 📄 Import JSON, 🇺🇸 / 🇷🇺 language (src/app/i18n.ts), 🌙 / ☀ theme
-// - Settings: Google OAuth Client ID and the spreadsheet (masked with dots, eye and copy buttons like youtube),
-//   Connected as d••••k@gmail.com, Create spreadsheet, Find accounts in the sheet, Install userscript, setup steps.
+// - Settings (the fidelity-accounts panel, src/ui/SettingsPanel.tsx): 🚀 Get started with the open steps (src/app/setup.ts),
+//   Google Sheets (account, spreadsheet, masked fields), the script and the posts files, User preferences, Reset.
 //   Client ID and spreadsheet id stay in localStorage, the Google token too until it expires (src/gis.ts)
 // - Accounts: one Google Sheet tab `X-<handle>` per account; ⬇ Sync new / 🔄 Full sync open the profile on x.com
 //   with `#xsync=incremental|full`, the userscript scrolls it and leaves the posts in Tampermonkey storage; the same
@@ -24,19 +24,22 @@ import { loadConfig, REPO_URL, saveConfig, USERSCRIPT_URL, type Config } from '.
 import { errorText, fmtDate } from '../app/format';
 import { locale, t } from '../app/i18n';
 import { cachePosts, cleanHandle, exportName, isHandle, loadCachedPosts } from '../app/posts';
-import { CURRENT_KEY, FILTERS_KEY, lsGet, lsJson, lsSet, PREFIX, SCALE_KEY, THEME_KEY } from '../app/storage';
+import { PANEL_LOG_KEY, PANEL_SETUP_KEY } from '../app/reset';
+import { autoOpen, laterThisSession, saidLater, setupDone, setupState, showRocket, type SetupState } from '../app/setup';
+import { CURRENT_KEY, FILTERS_KEY, lsGet, lsJson, lsSet, SCALE_KEY, THEME_KEY } from '../app/storage';
 import { PAGE_SIZE, scaleFrom, sliderToScale, tableFrom } from '../app/view';
 import { ackBatches, connectBridge, sendMeta, type Batch, type Run, type Status } from '../bridge';
 import { applyTable, postsFromJson, toCsv, type TableState } from '../filters';
 import { fetchEmail, GoogleSession } from '../gis';
-import { isDark, isNight, isThemeMode, type ThemeMode } from '../theme';
+import { isDark, isNight, isThemeMode, nextMode, type ThemeMode } from '../theme';
 import { createSpreadsheet, ensureTab, handleOfTab, listTabs, readPosts, spreadsheetId, tabOf, writePostRow, writePosts } from '../sheets';
 import { Feed } from './Feed';
 import { Lightbox, type LightboxItem } from './Lightbox';
 import { LogConsole, type LogLine } from './LogConsole';
 import { Notices } from './Notices';
 import { Rich } from './Rich';
-import { Settings } from './Settings';
+import { SettingsPanel, SettingsResets } from './SettingsPanel';
+import { SlidePanel } from './SlidePanel';
 import { Toolbar } from './Toolbar';
 import { useLang } from './useLang';
 
@@ -48,9 +51,11 @@ export function App() {
   const [night, setNight] = useState(() => isNight());
   const dark = isDark(themeMode, night);
   const [cfg, setCfg] = useState<Config>(loadConfig);
-  // the open panels survive a reload (owner: the debug console open before a refresh is open after it); Setup opens itself while no Client ID is set
-  const [showSettings, setShowSettings] = useState(() => !loadConfig().clientId || lsGet(`${PREFIX}-panel-setup`) === 'open');
-  const [showLog, setShowLog] = useState(() => lsGet(`${PREFIX}-panel-log`) === 'open');
+  // the open panels survive a reload (owner: the debug console open before a refresh is open after it). ⚙️ Settings
+  // remember only what a click did; on a browser with nothing set up they slide down by themselves once the page settled
+  const [showSettings, setShowSettings] = useState(() => lsGet(PANEL_SETUP_KEY) === 'open');
+  const [showLog, setShowLog] = useState(() => lsGet(PANEL_LOG_KEY) === 'open');
+  const [expandSetup, setExpandSetup] = useState(0); // 🚀: open ⚙️ with Get started unfolded
   const [current, setCurrent] = useState(() => lsGet(CURRENT_KEY) || '');
   const [handle, setHandle] = useState(() => cleanHandle(lsGet(CURRENT_KEY) || ''));
   const [posts, setPosts] = useState<Post[]>(() => loadCachedPosts(cleanHandle(lsGet(CURRENT_KEY) || '')));
@@ -94,8 +99,7 @@ export function App() {
   useEffect(() => { saveConfig(cfg); }, [cfg]);
   useEffect(() => { lsSet(CURRENT_KEY, current); }, [current]);
   useEffect(() => { lsSet(SCALE_KEY, String(scaleSlider)); }, [scaleSlider]);
-  useEffect(() => { lsSet(`${PREFIX}-panel-setup`, showSettings ? 'open' : 'closed'); }, [showSettings]);
-  useEffect(() => { lsSet(`${PREFIX}-panel-log`, showLog ? 'open' : 'closed'); }, [showLog]);
+  useEffect(() => { lsSet(PANEL_LOG_KEY, showLog ? 'open' : 'closed'); }, [showLog]);
   useEffect(() => { lsSet(FILTERS_KEY, JSON.stringify(table)); setShown(PAGE_SIZE); }, [table]);
 
   const sid = spreadsheetId(cfg.spreadsheetId);
@@ -159,7 +163,7 @@ export function App() {
 
   const withSheet = useCallback(async <T,>(label: string, op: (token: string, id: string) => Promise<T>): Promise<T | null> => {
     const id = spreadsheetId(cfgRef.current.spreadsheetId);
-    if (!id) { setError(t('Paste the spreadsheet url in Setup first')); setShowSettings(true); return null; }
+    if (!id) { setError(t('Paste the spreadsheet url in Settings first')); lsSet(PANEL_SETUP_KEY, 'open'); setShowSettings(true); return null; }
     setBusy(label);
     try {
       const r = await session.current.run((token) => op(token, id));
@@ -404,6 +408,29 @@ export function App() {
   const exportCsv = () => download(exportName(handle, 'csv', new Date()), toCsv(feed), 'text/csv');
   const exportJson = () => download(exportName(handle, 'json', new Date()), JSON.stringify({ posts: feed }, null, 2), 'application/json');
 
+  // ---- setup: 🚀 Get started and ⚙️ Settings (the fidelity-accounts navbar) ----
+  const userscript = scriptVersion || stamp; // its hello, or the mark it leaves on <html> when its messages do not arrive
+  const setup: SetupState = setupState({ clientId: cfg.clientId, connected, spreadsheetId: sid, script: userscript, handle, posts: posts.length });
+  const done = setupDone(setup);
+  const setupRef = useRef(setup);
+  setupRef.current = setup;
+  const autoOpened = useRef(false);
+  // once the page settled (the script's mark comes a moment after load), a browser with nothing set up gets ⚙️ by itself,
+  // unless ✕ closed them earlier in this session; they slide up by themselves once every step is done
+  useEffect(() => { if (settled && autoOpen(setupRef.current, saidLater())) { autoOpened.current = true; setShowSettings(true); } }, [settled]);
+  useEffect(() => { if (done && autoOpened.current) { autoOpened.current = false; setShowSettings(false); } }, [done]);
+  const rememberPanel = (open: boolean) => lsSet(PANEL_SETUP_KEY, open ? 'open' : 'closed');
+  const closeSettings = () => { if (autoOpened.current && !done) laterThisSession(); autoOpened.current = false; rememberPanel(false); setShowSettings(false); };
+  const toggleSettings = () => { if (showSettings) closeSettings(); else { rememberPanel(true); setShowSettings(true); } };
+  const openSetup = () => { rememberPanel(true); setShowSettings(true); setExpandSetup((n) => n + 1); };
+  // Enter in a Get started field: the panel slides up and the feed shows (fidelity-accounts)
+  const onSettingsKey = (e: React.KeyboardEvent) => {
+    const el = e.target as HTMLElement;
+    if (e.key === 'Enter' && el.tagName === 'INPUT' && el.closest('[data-get-started]')) closeSettings();
+  };
+  const fieldHandle = isHandle(cleanHandle(current)) ? cleanHandle(current) : '';
+  const theme = { mode: themeMode, night, dark, cycle: () => setThemeMode((m) => nextMode(m)) };
+
   return (
     <div className="h-dvh flex flex-col">
       {/* toolbar, the youtube one: field, settings, status dots, update, full refresh, cloud, attach, export, theme */}
@@ -412,9 +439,9 @@ export function App() {
         <Notices list={notices} onClose={closeNotice} />
         <div className="px-4">
           <Toolbar
-            current={current} setCurrent={setCurrent} load={load} showSettings={showSettings} setShowSettings={setShowSettings} showLog={showLog} setShowLog={setShowLog} log={log}
+            current={current} setCurrent={setCurrent} load={load} rocket={showRocket(settled, setup)} onRocket={openSetup} showSettings={showSettings} onSettings={toggleSettings} showLog={showLog} setShowLog={setShowLog} log={log}
             scriptVersion={scriptVersion} connected={connected} email={email} sid={sid} openSync={openSync} cfg={cfg} isBusy={isBusy} connect={connect} disconnect={disconnect}
-            exportCsv={exportCsv} exportJson={exportJson} feed={feed} dark={dark} themeMode={themeMode} night={night} setThemeMode={setThemeMode}
+            exportCsv={exportCsv} exportJson={exportJson} feed={feed} theme={theme}
           />
 
           {/* log console, slides open */}
@@ -423,6 +450,20 @@ export function App() {
       </div>
 
       <div className="flex-1 min-h-0 flex flex-col px-4 overflow-y-auto themed-scroll">
+        {/* settings slide open at the top of the scrolling area, right under the toolbar */}
+        {/* the full reset signs out with no state change: a re-render would save the config again before the reload */}
+        <SlidePanel id="settings-wrap" open={showSettings} title={`⚙️ ${t('Settings')}`} onClose={closeSettings} tools={<SettingsResets onDisconnect={() => session.current.disconnect()} />}>
+          <div onKeyDown={onSettingsKey}>
+            <SettingsPanel
+              state={setup} expand={expandSetup} theme={theme} cfg={cfg} setCfg={setCfg} connected={connected} email={email || cfg.lastAccountEmail} busy={isBusy} sheetTitle={sheetTitle}
+              handle={handle} fieldHandle={fieldHandle} script={userscript} notifyOn={notifyOn} canExport={feed.length > 0}
+              onConnect={() => { void connect(true); }} onDisconnect={disconnect} onCreate={() => { void createSheet(); }} onList={() => { void listSheet(); }} onRead={() => openSync('incremental')}
+              onImport={() => fileInput.current?.click()} onExportCsv={exportCsv} onExportJson={exportJson}
+            />
+          </div>
+        </SlidePanel>
+        <input ref={fileInput} type="file" accept="application/json,.json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importJson(f); e.target.value = ''; }} />
+
         {error && (
           <div className="card status-bad mb-4 px-3 py-2 text-sm flex justify-between gap-2 animate-fade-in">
             <span className="break-words">{error}</span>
@@ -439,18 +480,6 @@ export function App() {
             <b>{t('The userscript v{version} runs on this page but its messages do not arrive', { version: stamp })}</b> {t('(first dot red). Reload the page once; if it stays red, open the browser console (F12, Console) on this page and send its lines to the repo issues.')}
           </div>
         )}
-
-        {/* settings, slides open */}
-        <div id="settings-wrap" className={`slide-wrap shrink-0 ${showSettings ? 'open mb-4' : ''}`}>
-          <div className="slide-inner">
-            <Settings
-              cfg={cfg} setCfg={setCfg} notifyOn={notifyOn} userscript={scriptVersion || stamp} connected={connected} email={email || cfg.lastAccountEmail} busy={isBusy} sheetTitle={sheetTitle} handle={handle}
-              onClose={() => setShowSettings(false)} onConnect={() => { void connect(true); }} onDisconnect={disconnect}
-              onCreate={() => { void createSheet(); }} onList={() => { void listSheet(); }} onImport={() => fileInput.current?.click()} onExport={exportJson}
-            />
-            <input ref={fileInput} type="file" accept="application/json,.json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importJson(f); e.target.value = ''; }} />
-          </div>
-        </div>
 
         {/* inbox from the userscript */}
         {outboxCount > 0 && !canStore && (

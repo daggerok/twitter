@@ -29,3 +29,6 @@ export function maskId(id: string): string {
   if (id.length <= 8) return '•'.repeat(id.length);
   return `${id.slice(0, 4)}${'•'.repeat(Math.min(24, id.length - 8))}${id.slice(-4)}`;
 }
+
+/** The spreadsheet field: a pasted link keeps its 3 + 3 (maskSpreadsheetUrl), a bare id its 4 + 4 (maskId). */
+export const maskSheetField = (v: string): string => (v.includes('/d/') ? maskSpreadsheetUrl(v) : maskId(v));
