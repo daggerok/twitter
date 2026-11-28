@@ -4,7 +4,7 @@
 //
 // - Sticky toolbar: the 𝕏 mark, the handle input (Enter or ➕ adds an account), borderless icon buttons:
 //   ⚙️ settings (slides open), status dots (userscript, Google) that toggle the log, ☁️ connect / 🔌 disconnect,
-//   ↻ reload every account from the sheet, 📥 CSV, 📄 Import JSON, 🌙 / ☀ theme
+//   ↻ reload every account from the sheet, 📥 CSV, 📄 Import JSON, 🇺🇸 / 🇷🇺 language (src/app/i18n.ts), 🌙 / ☀ theme
 // - Settings: Google OAuth Client ID and the spreadsheet (masked with dots, eye and copy buttons like youtube),
 //   Connected as d••••k@gmail.com, Create spreadsheet, Find accounts in the sheet, Install userscript, setup steps.
 //   Client ID and spreadsheet id stay in localStorage, the Google token too until it expires (src/gis.ts)
@@ -22,6 +22,7 @@ import { reloadDelay, type Written } from '../../shared/written';
 import { download } from '../app/browser';
 import { loadConfig, REPO_URL, saveConfig, USERSCRIPT_URL, type Config } from '../app/config';
 import { errorText, fmtDate } from '../app/format';
+import { locale, t } from '../app/i18n';
 import { cachePosts, cleanHandle, exportName, isHandle, loadCachedPosts } from '../app/posts';
 import { CURRENT_KEY, FILTERS_KEY, lsGet, lsJson, lsSet, PREFIX, SCALE_KEY, THEME_KEY } from '../app/storage';
 import { PAGE_SIZE, scaleFrom, sliderToScale, tableFrom } from '../app/view';
@@ -34,12 +35,15 @@ import { Feed } from './Feed';
 import { Lightbox, type LightboxItem } from './Lightbox';
 import { LogConsole, type LogLine } from './LogConsole';
 import { Notices } from './Notices';
+import { Rich } from './Rich';
 import { Settings } from './Settings';
 import { Toolbar } from './Toolbar';
+import { useLang } from './useLang';
 
 // ---- 2. App (one account at a time, like one channel in youtube) --------------------------------------
 
 export function App() {
+  const language = useLang(); // a switch draws the whole viewer again in the other language
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => { const v = lsGet(THEME_KEY); return isThemeMode(v) ? v : 'light'; });
   const [night, setNight] = useState(() => isNight());
   const dark = isDark(themeMode, night);
@@ -80,9 +84,10 @@ export function App() {
   const sentinel = useRef<HTMLTableRowElement>(null);
 
   const say = useCallback((msg: string) => {
-    setLog((l) => [{ ts: new Date().toLocaleTimeString(), msg }, ...l].slice(0, 200));
+    setLog((l) => [{ ts: new Date().toLocaleTimeString(locale()), msg }, ...l].slice(0, 200));
   }, []);
 
+  useEffect(() => { document.documentElement.lang = language; }, [language]);
   useEffect(() => { lsSet(THEME_KEY, themeMode); }, [themeMode]);
   useEffect(() => { if (themeMode !== 'auto') return undefined; const tick = () => setNight(isNight()); tick(); const t = window.setInterval(tick, 60_000); return () => window.clearInterval(t); }, [themeMode]);
   useEffect(() => { document.documentElement.classList.toggle('dark', dark); document.documentElement.style.backgroundColor = dark ? '#020617' : '#f8fafc'; }, [dark]);
@@ -114,7 +119,7 @@ export function App() {
   // ---- Google ----
   const connect = useCallback(async (interactive: boolean) => {
     try {
-      setBusy('Connecting to Google…');
+      setBusy(t('Connecting to Google…'));
       const token = await session.current.get(interactive, interactive);
       setConnected(true);
       try {
@@ -122,13 +127,13 @@ export function App() {
         setEmail(mail);
         if (mail) setCfg((c) => ({ ...c, lastAccountEmail: mail }));
       } catch { setEmail(cfgRef.current.lastAccountEmail); }
-      say(interactive ? '✅ Connected to Google' : '✅ Google session renewed');
+      say(`✅ ${interactive ? t('Connected to Google') : t('Google session renewed')}`);
       setError('');
       return true;
     } catch (e) {
       setConnected(false);
-      if (interactive) setError(`Google sign-in failed: ${errorText(e)}`);
-      say(`❌ Google auth: ${errorText(e)}`);
+      if (interactive) setError(t('Google sign-in failed: {error}', { error: errorText(e) }));
+      say(`❌ ${t('Google auth: {error}', { error: errorText(e) })}`);
       return false;
     } finally {
       setBusy('');
@@ -140,21 +145,21 @@ export function App() {
     setConnected(false);
     setEmail('');
     setCfg((c) => ({ ...c, lastAccountEmail: '' }));
-    say('🔌 Disconnected from Google');
+    say(`🔌 ${t('Disconnected from Google')}`);
   }, [say]);
 
   // zero-click: a browser that was connected before keeps its sign-in until the token expires (no Google window at all),
   // after that the token is renewed silently on load
   useEffect(() => {
     if (!cfg.clientId || !cfg.lastAccountEmail || connected || session.current.disabled) return;
-    if (session.current.restore()) { setConnected(true); setEmail(cfg.lastAccountEmail); say('✅ Connected to Google (saved sign-in)'); return; }
+    if (session.current.restore()) { setConnected(true); setEmail(cfg.lastAccountEmail); say(`✅ ${t('Connected to Google (saved sign-in)')}`); return; }
     void connect(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const withSheet = useCallback(async <T,>(label: string, op: (token: string, id: string) => Promise<T>): Promise<T | null> => {
     const id = spreadsheetId(cfgRef.current.spreadsheetId);
-    if (!id) { setError('Paste the spreadsheet url in Setup first'); setShowSettings(true); return null; }
+    if (!id) { setError(t('Paste the spreadsheet url in Setup first')); setShowSettings(true); return null; }
     setBusy(label);
     try {
       const r = await session.current.run((token) => op(token, id));
@@ -181,7 +186,7 @@ export function App() {
   /** The handle in the toolbar field; an invalid one shows an error and gives null. */
   const readField = useCallback((): string | null => {
     const h = cleanHandle(current);
-    if (!isHandle(h)) { setError('Type an X profile link or @handle (1 to 15 letters, digits or _)'); return null; }
+    if (!isHandle(h)) { setError(t('Type an X profile link or @handle (1 to 15 letters, digits or _)')); return null; }
     if (!sameHandle(h, handleRef.current)) {
       handleRef.current = h;
       setHandle(h);
@@ -192,13 +197,13 @@ export function App() {
   }, [current]);
 
   const loadFromSheet = useCallback(async (h: string, quiet = false): Promise<Post[] | null> => {
-    const list = await withSheet(`Loading @${h}`, async (token, id) => {
+    const list = await withSheet(t('Loading @{handle}', { handle: h }), async (token, id) => {
       const tab = await ensureTab(token, id, tabOf(h));
       return readPosts(token, id, tab);
     });
     if (list) {
       publish(h, list, true);
-      if (!quiet) say(`☁️ Loaded ${list.length} posts of @${h} from tab ${tabOf(h)}`);
+      if (!quiet) say(`☁️ ${t('Loaded {n} posts of @{handle} from tab {tab}', { n: list.length, handle: h, tab: tabOf(h) })}`);
     }
     return list;
   }, [withSheet, publish, say]);
@@ -208,12 +213,12 @@ export function App() {
     const h = readField();
     if (!h) return;
     if (connected && sid) await loadFromSheet(h);
-    else say(`💾 @${h}: ${loadCachedPosts(h).length} posts from the local copy (connect Google for the sheet)`);
+    else say(`💾 ${t('@{handle}: {n} posts from the local copy (connect Google for the sheet)', { handle: h, n: loadCachedPosts(h).length })}`);
   }, [readField, connected, sid, loadFromSheet, say]);
 
   /** Captured posts (userscript batches or a JSON import) merged into the tab of their account. */
   const storePosts = useCallback(async (h: string, captured: Post[]): Promise<boolean> => {
-    const r = await withSheet(`Storing ${captured.length} posts of @${h}`, async (token, id) => {
+    const r = await withSheet(t('Storing {n} posts of @{handle}', { n: captured.length, handle: h }), async (token, id) => {
       const tab = await ensureTab(token, id, tabOf(h));
       const stored = await readPosts(token, id, tab);
       const merged = mergePosts(stored.filter((p) => sameHandle(p.handle, h)), captured.filter((p) => sameHandle(p.handle, h)));
@@ -222,7 +227,7 @@ export function App() {
     });
     if (!r) return false;
     publish(h, r.posts, true);
-    say(`☁️ @${h}: ${r.inserted} new, ${r.updated} updated, ${r.posts.length} in tab ${tabOf(h)}`);
+    say(`☁️ ${t('@{handle}: {inserted} new, {updated} updated, {total} in tab {tab}', { handle: h, inserted: r.inserted, updated: r.updated, total: r.posts.length, tab: tabOf(h) })}`);
     return true;
   }, [withSheet, publish, say]);
 
@@ -261,7 +266,7 @@ export function App() {
       const got = sinceReload.current;
       sinceReload.current = { inserted: 0, updated: 0 };
       const h = handleRef.current;
-      void loadFromSheet(h, true).then((list) => { if (list) say(`☁️ @${h}: the sheet was updated from x.com (${got.inserted} new, ${got.updated} updated), ${list.length} posts shown`); });
+      void loadFromSheet(h, true).then((list) => { if (list) say(`☁️ ${t('@{handle}: the sheet was updated from x.com ({inserted} new, {updated} updated), {total} posts shown', { handle: h, inserted: got.inserted, updated: got.updated, total: list.length })}`); });
     }, reloadDelay(Date.now(), lastReload.current) || 1);
   };
   useEffect(() => () => window.clearTimeout(reloadTimer.current), []);
@@ -318,38 +323,38 @@ export function App() {
     const list = h === handleRef.current ? posts : loadCachedPosts(h);
     sendMeta(h, newestIds(list), list.length);
     const path = cfg.withReplies ? `/${h}/with_replies` : `/${h}`;
-    say(`${mode === 'full' ? '🔄 Full sync' : '⬇ Sync new'} of @${h}: the profile opens on x.com, the badge there scrolls it`);
+    say(mode === 'full' ? t('🔄 Full sync of @{handle}: the profile opens on x.com, the badge there scrolls it', { handle: h }) : t('⬇ Sync new of @{handle}: the profile opens on x.com, the badge there scrolls it', { handle: h }));
     window.open(`https://x.com${path}#xsync=${mode}`, '_blank', 'noopener');
   }, [readField, posts, cfg.withReplies, say]);
 
   const createSheet = useCallback(async () => {
     try {
-      setBusy('Creating the spreadsheet…');
+      setBusy(t('Creating the spreadsheet…'));
       const token = await session.current.get(true, true);
       setConnected(true);
       const r = await createSpreadsheet(token, 'X Feed Sheets');
       setCfg((c) => ({ ...c, spreadsheetId: r.id }));
-      say(`📄 Created ${r.url}`);
+      say(`📄 ${t('Created {url}', { url: r.url })}`);
       setError('');
     } catch (e) {
-      setError(`Create spreadsheet: ${errorText(e)}`);
+      setError(t('Create spreadsheet: {error}', { error: errorText(e) }));
     } finally {
       setBusy('');
     }
   }, [say]);
 
   const listSheet = useCallback(async () => {
-    const r = await withSheet('Reading the spreadsheet', (token, id) => listTabs(token, id));
+    const r = await withSheet(t('Reading the spreadsheet'), (token, id) => listTabs(token, id));
     if (!r) return;
     setSheetTitle(r.title);
     const found = r.tabs.map((t) => handleOfTab(t.title)).filter((h): h is string => !!h && isHandle(h));
-    say(`📄 "${r.title}": ${r.tabs.length} tabs, accounts: ${found.length ? found.map((h) => `@${h}`).join(', ') : 'none yet'}`);
+    say(`📄 ${t('"{title}": {count} tabs, accounts: {accounts}', { title: r.title, count: r.tabs.length, accounts: found.length ? found.map((h) => `@${h}`).join(', ') : t('none yet') })}`);
   }, [withSheet, say]);
 
   const importJson = useCallback(async (file: File) => {
     try {
       const list = postsFromJson(await file.text());
-      if (!list.length) { setError('No posts in that file'); return; }
+      if (!list.length) { setError(t('No posts in that file')); return; }
       const byHandle = new Map<string, Post[]>();
       list.forEach((p) => byHandle.set(p.handle, [...(byHandle.get(p.handle) || []), p]));
       const entries = Array.from(byHandle.entries());
@@ -359,13 +364,13 @@ export function App() {
         else {
           const merged = mergePosts(loadCachedPosts(h), items);
           publish(h, merged.posts, false);
-          say(`💾 @${h}: ${merged.inserted} new kept locally (connect Google to store them)`);
+          say(`💾 ${t('@{handle}: {inserted} new kept locally (connect Google to store them)', { handle: h, inserted: merged.inserted })}`);
         }
       }
       const first = entries[0][0];
       if (!handleRef.current) { setCurrent(`https://x.com/${first}`); handleRef.current = first; setHandle(first); setPosts(loadCachedPosts(first)); }
     } catch (e) {
-      setError(`Import: ${errorText(e)}`);
+      setError(t('Import: {error}', { error: errorText(e) }));
     }
   }, [canStore, storePosts, publish, say]);
 
@@ -375,9 +380,9 @@ export function App() {
     const list = posts.map((p) => (p.id === post.id ? next : p));
     setPosts(list);
     cachePosts(handleRef.current, list);
-    if (!connected || !sid) { say(`${next.hidden ? '🙈 Hidden' : '👁 Visible again'} locally: connect Google to keep it in the sheet`); return; }
-    const ok = await withSheet(`${next.hidden ? 'Hiding' : 'Showing'} post ${post.id}`, async (token, id) => { const tab = await ensureTab(token, id, tabOf(handleRef.current)); await writePostRow(token, id, tab, next); return true; });
-    if (ok) say(`${next.hidden ? '🙈 Hidden' : '👁 Visible again'}: ${post.url}`);
+    if (!connected || !sid) { say(next.hidden ? t('🙈 Hidden locally: connect Google to keep it in the sheet') : t('👁 Visible again locally: connect Google to keep it in the sheet')); return; }
+    const ok = await withSheet(next.hidden ? t('Hiding post {id}', { id: post.id }) : t('Showing post {id}', { id: post.id }), async (token, id) => { const tab = await ensureTab(token, id, tabOf(handleRef.current)); await writePostRow(token, id, tab, next); return true; });
+    if (ok) say(next.hidden ? t('🙈 Hidden: {url}', { url: post.url }) : t('👁 Visible again: {url}', { url: post.url }));
   }, [posts, connected, sid, withSheet, say]);
 
   // ---- feed (the table, its column filters and sorting: ./Feed.tsx) ----
@@ -421,17 +426,17 @@ export function App() {
         {error && (
           <div className="card status-bad mb-4 px-3 py-2 text-sm flex justify-between gap-2 animate-fade-in">
             <span className="break-words">{error}</span>
-            <button className="font-bold" onClick={() => setError('')} aria-label="Dismiss">×</button>
+            <button className="font-bold" onClick={() => setError('')} aria-label={t('Dismiss')}>×</button>
           </div>
         )}
         {settled && !scriptVersion && !stamp && (
           <div className="card status-warn mb-4 px-3 py-2 text-sm animate-fade-in" data-hint="no-script">
-            <b>The userscript is not running on this page</b> (first dot red), so posts collected on x.com cannot reach the sheet. Check: click the Tampermonkey icon in the Chrome toolbar while on this page; it must list "X -&gt; Google Sheets sync" as running here. If it does not: chrome://extensions, Tampermonkey, Details, Site access, add <code className="px-1">https://daggerok.github.io/*</code> next to x.com; then install <a className="underline" href={USERSCRIPT_URL}>x-sync.user.js</a> if not yet, and reload this page. The dot turns green when it works.
+            <b>{t('The userscript is not running on this page')}</b> <Rich text={t('(first dot red), so posts collected on x.com cannot reach the sheet. Check: click the Tampermonkey icon in the Chrome toolbar while on this page; it must list "X -> Google Sheets sync" as running here. If it does not: chrome://extensions, Tampermonkey, Details, Site access, add {origin} next to x.com; then install {file} if not yet, and reload this page. The dot turns green when it works.')} nodes={{ origin: <code className="px-1">https://daggerok.github.io/*</code>, file: <a className="underline" href={USERSCRIPT_URL}>x-sync.user.js</a> }} />
           </div>
         )}
         {settled && !scriptVersion && stamp && (
           <div className="card status-bad mb-4 px-3 py-2 text-sm animate-fade-in" data-hint="bridge">
-            <b>The userscript v{stamp} runs on this page but its messages do not arrive</b> (first dot red). Reload the page once; if it stays red, open the browser console (F12, Console) on this page and send its lines to the repo issues.
+            <b>{t('The userscript v{version} runs on this page but its messages do not arrive', { version: stamp })}</b> {t('(first dot red). Reload the page once; if it stays red, open the browser console (F12, Console) on this page and send its lines to the repo issues.')}
           </div>
         )}
 
@@ -450,8 +455,8 @@ export function App() {
         {/* inbox from the userscript */}
         {outboxCount > 0 && !canStore && (
           <section className="card mb-4 px-3 py-2 text-sm flex flex-wrap items-center justify-between gap-2 animate-fade-in">
-            <div>📥 {outboxCount} captured posts waiting: connect Google and set the spreadsheet to store them</div>
-            <button className="btn sm primary" onClick={() => { void connect(true); }}>Connect Google</button>
+            <div>📥 {t('{n} captured posts waiting: connect Google and set the spreadsheet to store them', { n: outboxCount })}</div>
+            <button className="btn sm primary" onClick={() => { void connect(true); }}>{t('Connect Google')}</button>
           </section>
         )}
 

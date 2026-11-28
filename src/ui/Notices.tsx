@@ -6,11 +6,13 @@
 // popup (or the focus on its ✕) holds it; Esc closes every popup and takes the key first; a click elsewhere closes one
 // that has been on screen for 2 s. One fact a line, the first line is the title. The newest is on top, a popup that
 // changes its place slides there, and each fades in when it comes and out before it goes (index.css .notice).
-// Differences: plain lines instead of translated words (this viewer is English only), the list comes as a prop.
+// Differences: the lines come in English from the userscript (shared/notice.ts) and are shown as they are, only Close
+// is translated; the list comes as a prop.
 // =========================================================================
 import * as React from 'react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { clickCloses, moved, NOTICE_OK_MS, type Notice } from '../../shared/notice';
+import { t } from '../app/i18n';
 
 export const NOTICE_FADE_MS = 300; // as long as the way out in index.css (.notice.out)
 
@@ -44,7 +46,7 @@ function Popup({ n, leaving, onLeave, onGone }: { n: Notice; leaving: boolean; o
       <span className="notice-lines" data-notice-lines>
         {n.lines.map((line, i) => <span key={i} className={i === 0 ? 'notice-title' : 'notice-line'}>{line}</span>)}
       </span>
-      <button type="button" className="notice-close" title="Close" aria-label="Close" onClick={onLeave}>
+      <button type="button" className="notice-close" title={t('Close')} aria-label={t('Close')} onClick={onLeave}>
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M18 6 6 18M6 6l12 12" /></svg>
       </button>
     </div>
