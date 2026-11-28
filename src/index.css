@@ -169,7 +169,7 @@ details.setup[open] > summary .chev{transform:rotate(90deg)}
 .masked{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.05em;color:#059669}
 .dark .masked{color:#34d399}
 
-/* ---- the 🔔 popups (src/Notices.tsx, the fidelity-accounts ones): over the right end of the toolbar, in its surface ---- */
+/* ---- the 🔔 popups (src/ui/Notices.tsx, the fidelity-accounts ones): over the right end of the toolbar, in its surface ---- */
 .notices{position:absolute;right:1rem;top:.875rem;z-index:60;display:flex;flex-direction:column;gap:.5rem;width:min(26rem,calc(100% - 2rem));pointer-events:none}
 @keyframes notice-in{from{opacity:0;transform:translateY(-.5rem)}to{opacity:1;transform:none}}
 .notice{pointer-events:auto;display:flex;align-items:flex-start;gap:.75rem;min-height:2.5rem;padding:.5rem .875rem;border:1px solid #10b981;border-radius:.75rem;background:#fff;color:#1e293b;font-size:.875rem;line-height:1.25rem;box-shadow:0 10px 15px -3px rgba(0,0,0,.1),0 4px 6px -4px rgba(0,0,0,.1);animation:notice-in .3s ease-out;transition:opacity .3s ease-in,transform .3s ease-in}

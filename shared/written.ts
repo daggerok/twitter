@@ -4,7 +4,7 @@
 // into google sheets"): after each batch the userscript wrote to a tab from x.com it leaves a mark in Tampermonkey
 // storage, the same script on the viewer page passes it on, and the viewer rereads the tab it shows. A run writes a
 // batch every 50 posts, a tab can hold 15,000 rows, so the viewer rereads at most once per RELOAD_GAP_MS and once more
-// after the last mark. Pure rules; userscript/src/main.ts sets the mark, src/main.tsx rereads.
+// after the last mark. Pure rules; userscript/src/main.ts sets the mark, src/ui/App.tsx rereads.
 // =========================================================================
 
 export const WRITTEN_KEY = 'xsync.written';
