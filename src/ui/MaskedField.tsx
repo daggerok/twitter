@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { useState } from 'react';
 import { copyText } from '../app/browser';
+import { t } from '../app/i18n';
 
 export function MaskedField(p: { label: string; value: string; mask: (v: string) => string; placeholder: string; onChange: (v: string) => void; hint?: string }) {
   const [show, setShow] = useState(false);
@@ -12,8 +13,8 @@ export function MaskedField(p: { label: string; value: string; mask: (v: string)
       <div className="flex items-center justify-between mb-1">
         <span className="text-xs font-medium text-slate-600 dark:text-slate-400">{p.label}</span>
         <div className="flex items-center gap-1">
-          <button type="button" className="ib" title={show ? `Hide ${p.label}` : `Show ${p.label}`} onClick={() => setShow((s) => !s)}>{show ? '🙈' : '👁'}</button>
-          <button type="button" className="ib" title={`Copy ${p.label}`} onClick={() => { void copy(); }} disabled={!p.value}>{copied ? '✅' : '📋'}</button>
+          <button type="button" className="ib" title={show ? t('Hide {label}', { label: p.label }) : t('Show {label}', { label: p.label })} onClick={() => setShow((s) => !s)}>{show ? '🙈' : '👁'}</button>
+          <button type="button" className="ib" title={t('Copy {label}', { label: p.label })} onClick={() => { void copy(); }} disabled={!p.value}>{copied ? '✅' : '📋'}</button>
         </div>
       </div>
       {show

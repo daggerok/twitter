@@ -4,6 +4,7 @@ import * as React from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { Post } from '../../shared/post';
 import { fmtDate } from '../app/format';
+import { locale, t } from '../app/i18n';
 import type { Run, Status } from '../bridge';
 import { tabOf } from '../sheets';
 
@@ -20,16 +21,16 @@ export function LogConsole({ showLog, log, setLog, runStatus, outboxCount, canSt
           <div className="card overflow-hidden text-xs">
             <div className="panel-head text-[11px]">
               <div className="font-semibold text-emerald-500 min-w-0 flex flex-wrap items-center gap-x-3">
-                <span>🐛 Debug Console <span className="font-normal text-slate-400">({log.length})</span></span>
-                {runStatus?.state === 'running' && <span className="font-normal text-slate-600 dark:text-slate-300" data-sync-status>⏳ Syncing @{runStatus.handle} ({runStatus.mode}): {runStatus.seen} posts so far{runStatus.message ? ` · ${runStatus.message}` : ''}</span>}
-                {outboxCount > 0 && <span className="font-normal text-slate-600 dark:text-slate-300">📥 {outboxCount} captured posts waiting{canStore ? ', storing…' : ''}</span>}
+                <span>🐛 {t('Debug Console')} <span className="font-normal text-slate-400">({log.length})</span></span>
+                {runStatus?.state === 'running' && <span className="font-normal text-slate-600 dark:text-slate-300" data-sync-status>⏳ {t('Syncing @{handle} ({mode}): {n} posts so far', { handle: runStatus.handle, mode: runStatus.mode, n: runStatus.seen })}{runStatus.message ? ` · ${runStatus.message}` : ''}</span>}
+                {outboxCount > 0 && <span className="font-normal text-slate-600 dark:text-slate-300">📥 {canStore ? t('{n} captured posts waiting, storing…', { n: outboxCount }) : t('{n} captured posts waiting', { n: outboxCount })}</span>}
                 {handle && (
                   <span className="font-normal text-emerald-600 dark:text-emerald-400" data-synced-line>
-            {fromSheet ? <>☁️ Synced to Google Sheets • tab: <span className="font-mono">{tabOf(handle)}</span></> : posts.length ? '💾 local copy' : '—'}{lastRun ? ` • last sync ${fmtDate(lastRun.finished_at)}: ${lastRun.mode}, ${lastRun.posts_seen} seen, ${lastRun.stop_reason.replace(/_/g, ' ')} (${lastRun.source || '?'}${lastRun.source === 'dom' ? ': fallback, press 🔄 with the current script' : ''})` : ''}
+            {fromSheet ? <>☁️ {t('Synced to Google Sheets • tab:')} <span className="font-mono">{tabOf(handle)}</span></> : posts.length ? `💾 ${t('local copy')}` : '—'}{lastRun ? ` • ${t('last sync {at}: {mode}, {seen} seen, {reason} ({source})', { at: fmtDate(lastRun.finished_at, locale()), mode: lastRun.mode, seen: lastRun.posts_seen, reason: lastRun.stop_reason.replace(/_/g, ' '), source: lastRun.source === 'dom' ? t('{source}: fallback, press 🔄 with the current script', { source: 'dom' }) : lastRun.source || '?' })}` : ''}
                   </span>
                 )}
               </div>
-              <button className="btn sm" onClick={() => setLog([])}>Clear</button>
+              <button className="btn sm" onClick={() => setLog([])}>{t('Clear')}</button>
             </div>
             {log.length ? (
               <div className="max-h-44 overflow-auto themed-scroll p-1">
@@ -45,7 +46,7 @@ export function LogConsole({ showLog, log, setLog, runStatus, outboxCount, canSt
                   </tbody>
                 </table>
               </div>
-            ) : <div className="px-3 py-2 text-slate-400">Nothing yet</div>}
+            ) : <div className="px-3 py-2 text-slate-400">{t('Nothing yet')}</div>}
           </div>
         </div>
       </div>
