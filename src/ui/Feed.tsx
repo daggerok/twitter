@@ -102,7 +102,7 @@ export function Feed({ feed, posts, busy, shown, table, setTable, scale, scaleSl
             <tbody className="divide-y divide-slate-100 dark:divide-slate-700/30">
               {visible.length === 0 && (
                 <tr><td colSpan={7} className="px-4 py-8 text-center text-xs text-slate-500 dark:text-slate-400" data-empty>
-                  {!handle ? t('Type an X profile link or @handle in the field above, then ⬇ to sync its posts (or Enter to show what the sheet already has).') : posts.length ? t('Nothing matches these filters.') : t('No posts of @{handle} yet: press ⬇ to sync them from x.com.', { handle })}
+                  {!handle ? t('Type an X profile link or @handle in the field above, then 👀 to read its posts on x.com (or Enter to show what the sheet already has).') : posts.length ? t('Nothing matches these filters.') : t('No posts of @{handle} yet: press 👀, the profile opens on x.com and its badge reads the posts.', { handle })}
                 </td></tr>
               )}
               {visible.map((p, i) => (

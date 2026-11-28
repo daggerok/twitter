@@ -6,9 +6,12 @@
 //   page -> script  { source: 'xsync-page',   type: 'ack',  ids: [batchId, ...] }  -> those batches leave the outbox
 //   page -> script  { source: 'xsync-page',   type: 'meta', handle, newestId, count } -> stored for incremental runs
 //   page -> script  { source: 'xsync-page',   type: 'notify', on }                 -> the 🔔 switch (shared/notice.ts)
-//   script -> page  { source: 'xsync-script', type: 'hello' | 'outbox' | 'runs' | 'status' | 'notify' | 'notice' | 'written', ... }
+//   page -> script  { source: 'xsync-page',   type: 'command', kind: 'read', handle } -> ↻ asks the x.com tab of the profile to
+//                   read it (shared/command.ts): stored when the 10 minute gap allows, answered with `command`
+//   script -> page  { source: 'xsync-script', type: 'hello' | 'outbox' | 'runs' | 'status' | 'notify' | 'notice' | 'written' | 'command', ... }
 // Both sides accept a message only from their own origin (`event.origin === location.origin`) with the source tag.
 // =========================================================================
+import { COMMAND_KEY, isCommandHandle, readAtKey, readWaitMs } from '../../shared/command';
 import { NOTICE_KEY, NOTIFY_KEY, VIEWER_BEAT_MS, VIEWER_KEY } from '../../shared/notice';
 import { gmDel, gmGet, gmOnChange, gmSet, GOOGLE_KEY, KEYS, pageWindow, type Batch, type Run, type Status } from './gm';
 import { isCredsFresh, type GoogleCreds } from '../../shared/post';
@@ -18,6 +21,7 @@ type PageMessage =
   | { source: 'xsync-page'; type: 'hello' }
   | { source: 'xsync-page'; type: 'ack'; ids: string[] }
   | { source: 'xsync-page'; type: 'notify'; on: boolean }
+  | { source: 'xsync-page'; type: 'command'; kind: 'read'; handle: string }
   | { source: 'xsync-page'; type: 'meta'; handle: string; newestId: string; count: number };
 
 // Tampermonkey hands the script a wrapped `window` in some modes: messages go through and come from the real page window,
@@ -50,6 +54,13 @@ export function installViewerBridge(version: string): void {
     } else if (data.type === 'notify') {
       gmSet(NOTIFY_KEY, data.on === true);
       pushNotify();
+    } else if (data.type === 'command' && data.kind === 'read' && isCommandHandle(data.handle)) {
+      // at most one read per profile in 10 minutes, whatever posts the ask (any page of this origin can): the time an
+      // x.com tab took the last one decides; the tab of the profile picks the stored command up (main.ts)
+      const now = Date.now();
+      const waitMs = readWaitMs(gmGet<unknown>(readAtKey(data.handle), null), now);
+      if (!waitMs) gmSet(COMMAND_KEY, { at: now, handle: data.handle, kind: 'read' });
+      send({ type: 'command', handle: data.handle, accepted: !waitMs, waitMs });
     } else if (data.type === 'ack' && Array.isArray(data.ids)) {
       const ids = new Set(data.ids.filter((x): x is string => typeof x === 'string'));
       const left = gmGet<Batch[]>(KEYS.outbox, []).filter((b) => !ids.has(b.id));

@@ -1,6 +1,6 @@
 /// <reference lib="esnext" />
-// The toolbar row: the handle field, 🚀 (only while a setup step is open), ⚙️, the status dots (they open the log), ⬇ and 🔄 sync,
-// ☁️ and 🔌 Google, ↻ reload, the exports, the language, the theme.
+// The toolbar row: the handle field, 🚀 (only while a setup step is open), ⚙️, the status dots (they open the log), 👀 x.com,
+// ☁️ and 🔌 Google, ↻ reload (and the ask to the x.com tab), the exports, the language, the theme.
 import * as React from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { Post } from '../../shared/post';
@@ -11,10 +11,10 @@ import { LangButton } from './LangButton';
 import type { LogLine } from './LogConsole';
 import { ThemeButton, type Theme } from './ThemeButton';
 
-export function Toolbar({ current, setCurrent, load, rocket, onRocket, showSettings, onSettings, showLog, setShowLog, log, scriptVersion, connected, email, sid, openSync, cfg, isBusy, connect, disconnect, exportCsv, exportJson, feed, theme }: {
-  current: string; setCurrent: (v: string) => void; load: () => Promise<void>;
+export function Toolbar({ current, setCurrent, load, refresh, rocket, onRocket, showSettings, onSettings, showLog, setShowLog, log, scriptVersion, connected, email, sid, fieldHandle, openX, cfg, isBusy, connect, disconnect, exportCsv, exportJson, feed, theme }: {
+  current: string; setCurrent: (v: string) => void; load: () => Promise<unknown>; refresh: () => Promise<void>;
   rocket: boolean; onRocket: () => void; showSettings: boolean; onSettings: () => void; showLog: boolean; setShowLog: Dispatch<SetStateAction<boolean>>; log: LogLine[];
-  scriptVersion: string; connected: boolean; email: string; sid: string; openSync: (mode: 'incremental' | 'full') => void; cfg: Config; isBusy: boolean;
+  scriptVersion: string; connected: boolean; email: string; sid: string; fieldHandle: string; openX: () => void; cfg: Config; isBusy: boolean;
   connect: (interactive: boolean) => Promise<boolean>; disconnect: () => void; exportCsv: () => void; exportJson: () => void; feed: Post[];
   theme: Theme;
 }) {
@@ -35,12 +35,12 @@ export function Toolbar({ current, setCurrent, load, rocket, onRocket, showSetti
             <span className={`dot ${connected && sid ? 'bg-blue-500' : 'bg-slate-400'}`} data-google={connected ? 'on' : 'off'} />
           </span>
         </button>
-        <button className="tb blue font-bold" title={t('Update: sync the new posts of this profile (opens x.com)')} onClick={() => openSync('incremental')} disabled={!current.trim()}>⬇</button>
-        <button className="tb" title={t('Full refresh: sync the whole visible timeline again (opens x.com)')} onClick={() => openSync('full')} disabled={!current.trim()}>🔄</button>
         {/* every button is always there (no toolbar jumps): disabled when it makes no sense right now */}
+        {/* 👀 the fidelity-accounts way: one x.com tab for the profile in the field, reused, its badge reads and watches it */}
+        <button type="button" className="tb" title={fieldHandle ? t('Watch @{handle} on x.com: the profile opens in one x.com tab (pressed again, the same tab), its badge reads the new posts and keeps watching', { handle: fieldHandle }) : t('Watch on x.com (type a profile link or @handle in the field first)')} onClick={openX} disabled={!fieldHandle} data-watch-x>👀</button>
         <button className="tb blue" title={cfg.clientId ? (connected ? t('Google Sheets connected') : t('Connect Google Sheets')) : t('Connect Google Sheets (paste the Client ID in Settings first)')} onClick={() => { void connect(true); }} disabled={isBusy || connected || !cfg.clientId}>☁️</button>
         <button className="tb rose" title={connected ? t('Disconnect Google') : t('Disconnect Google (not connected)')} onClick={disconnect} disabled={isBusy || !connected}>🔌</button>
-        <button className="tb green" title={connected && sid ? t('Ensure the tab and reload the posts from Google Sheets') : t('Ensure the tab and reload the posts from Google Sheets (connect Google and set the spreadsheet first)')} onClick={() => { void load(); }} disabled={isBusy || !connected || !sid || !current.trim()}>↻</button>
+        <button className="tb green" title={connected && sid ? t('Ensure the tab and reload the posts from Google Sheets; an open x.com tab of the profile is asked to read the new posts (at most once in 10 minutes)') : t('Ensure the tab and reload the posts from Google Sheets (connect Google and set the spreadsheet first)')} onClick={() => { void refresh(); }} disabled={isBusy || !connected || !sid || !current.trim()}>↻</button>
         <button className="tb green flex-col leading-none" title={t('Export CSV of the filtered feed')} onClick={exportCsv} disabled={!feed.length}>📥<span className="text-[8px] font-bold tracking-wide">CSV</span></button>
         <button className="tb green flex-col leading-none" title={t('Export JSON of the filtered feed')} onClick={exportJson} disabled={!feed.length}>📥<span className="text-[8px] font-bold tracking-wide">JSON</span></button>
         {/* the language right before the theme, the theme stays last (the fidelity-accounts order) */}

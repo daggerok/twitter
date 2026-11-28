@@ -3,20 +3,23 @@
 // X Feed Sheets: the viewer of daggerok/twitter (GitHub Pages, no backend), the daggerok/youtube shell.
 //
 // - Sticky toolbar: the 𝕏 mark, the handle input (Enter or ➕ adds an account), borderless icon buttons:
-//   🚀 Get started (only while a step is open), ⚙️ settings (slides open), status dots (userscript, Google) that toggle the log, ☁️ connect / 🔌 disconnect,
-//   ↻ reload every account from the sheet, 📥 CSV, 📄 Import JSON, 🇺🇸 / 🇷🇺 language (src/app/i18n.ts), 🌙 / ☀ theme
+//   🚀 Get started (only while a step is open), ⚙️ settings (slides open), status dots (userscript, Google) that toggle the log,
+//   👀 the profile on x.com, ☁️ connect / 🔌 disconnect, ↻ reload the account from the sheet and ask the x.com tab to read it,
+//   📥 CSV and JSON, 🇺🇸 / 🇷🇺 language (src/app/i18n.ts), 🌙 / ☀ theme
 // - Settings (the fidelity-accounts panel, src/ui/SettingsPanel.tsx): 🚀 Get started with the open steps (src/app/setup.ts),
 //   Google Sheets (account, spreadsheet, masked fields), the script and the posts files, User preferences, Reset.
 //   Client ID and spreadsheet id stay in localStorage, the Google token too until it expires (src/gis.ts)
-// - Accounts: one Google Sheet tab `X-<handle>` per account; ⬇ Sync new / 🔄 Full sync open the profile on x.com
-//   with `#xsync=incremental|full`, the userscript scrolls it and leaves the posts in Tampermonkey storage; the same
-//   userscript on this page hands them over (src/bridge.ts) and they are merged into the tab (mergePosts)
+// - Accounts: one Google Sheet tab `X-<handle>` per account; 👀 opens the profile on x.com in one named tab with
+//   `#xsync=watch`, the userscript reads it (and keeps watching) and writes the tab itself; ↻ later asks that tab to read
+//   again (shared/command.ts, at most once in 10 minutes per profile). Posts it could not write wait in Tampermonkey
+//   storage; the same userscript on this page hands them over (src/bridge.ts) and they are merged into the tab (mergePosts)
 // - Feed: filters (account, type, dates, media, search, sort), cards, CSV and JSON export of the filtered view
 // Same look as credit-cards-reports (Tailwind 4, slate palette); every localStorage access in try/catch.
 // =========================================================================
 import * as React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { mergePosts, newestIds, sameHandle, type GoogleCreds, type Post } from '../../shared/post';
+import { refusedMinutes, TAKE_WAIT_MS, type CommandAnswer } from '../../shared/command';
 import { pushNotice, type Notice } from '../../shared/notice';
 import { reloadDelay, type Written } from '../../shared/written';
 import { download } from '../app/browser';
@@ -28,7 +31,7 @@ import { PANEL_LOG_KEY, PANEL_SETUP_KEY } from '../app/reset';
 import { autoOpen, laterThisSession, saidLater, setupDone, setupState, showRocket, type SetupState } from '../app/setup';
 import { CURRENT_KEY, FILTERS_KEY, lsGet, lsJson, lsSet, SCALE_KEY, THEME_KEY } from '../app/storage';
 import { PAGE_SIZE, scaleFrom, sliderToScale, tableFrom } from '../app/view';
-import { ackBatches, connectBridge, sendMeta, type Batch, type Run, type Status } from '../bridge';
+import { ackBatches, askRead, connectBridge, sendMeta, type Batch, type Run, type Status } from '../bridge';
 import { applyTable, postsFromJson, toCsv, type TableState } from '../filters';
 import { fetchEmail, GoogleSession } from '../gis';
 import { isDark, isNight, isThemeMode, nextMode, type ThemeMode } from '../theme';
@@ -44,6 +47,9 @@ import { Toolbar } from './Toolbar';
 import { useLang } from './useLang';
 
 // ---- 2. App (one account at a time, like one channel in youtube) --------------------------------------
+
+/** The name of the one x.com window 👀 opens and reuses. */
+const X_WINDOW = 'xsync-x';
 
 export function App() {
   const language = useLang(); // a switch draws the whole viewer again in the other language
@@ -212,13 +218,54 @@ export function App() {
     return list;
   }, [withSheet, publish, say]);
 
-  /** Enter or ↻: show the stored posts of the handle in the field. */
-  const load = useCallback(async () => {
+  /** Enter or ↻: show the stored posts of the handle in the field; gives the handle, null when the field holds none. */
+  const load = useCallback(async (): Promise<string | null> => {
     const h = readField();
-    if (!h) return;
+    if (!h) return null;
     if (connected && sid) await loadFromSheet(h);
     else say(`💾 ${t('@{handle}: {n} posts from the local copy (connect Google for the sheet)', { handle: h, n: loadCachedPosts(h).length })}`);
+    return h;
   }, [readField, connected, sid, loadFromSheet, say]);
+
+  // ↻ only (never on load or Enter): after the reread, an open x.com tab of the profile is asked to read it
+  // (shared/command.ts). The script on this page answers at once; an accepted ask is taken when a running status of
+  // the profile comes within TAKE_WAIT_MS after the ask, else no x.com tab shows that profile. The ask is noted before it
+  // is posted: the tab's status may come before the answer
+  const asked = useRef<{ handle: string; timer: number; taken: boolean } | null>(null);
+  const forgetAsk = () => { if (asked.current) window.clearTimeout(asked.current.timer); asked.current = null; };
+  const refresh = useCallback(async () => {
+    const h = await load();
+    if (!h || !scriptVersion) return;
+    forgetAsk();
+    asked.current = { handle: h, timer: 0, taken: false };
+    askRead(h);
+  }, [load, scriptVersion]);
+  const onCommand = useRef<(a: CommandAnswer) => void>(() => { /* set below, once say exists */ });
+  onCommand.current = (a) => {
+    const mine = asked.current && sameHandle(asked.current.handle, a.handle) ? asked.current : null;
+    if (!a.accepted) {
+      if (mine) forgetAsk();
+      const m = refusedMinutes(a.waitMs);
+      say(`⏳ ${t('x.com read @{handle} {ago} min ago, the next read is possible in {left} min', { handle: a.handle, ago: m.ago, left: m.left })}`);
+      return;
+    }
+    say(`↻ ${t('Asked x.com to read @{handle}', { handle: a.handle })}`);
+    if (!mine) return; // asked by another page of this site: not watched here
+    if (mine.taken) { forgetAsk(); return; }
+    mine.timer = window.setTimeout(() => {
+      asked.current = null;
+      say(`👀 ${t('No x.com tab took it: none is open on @{handle}, 👀 opens one', { handle: a.handle })}`);
+    }, TAKE_WAIT_MS);
+  };
+  const onStatus = (s: Status) => {
+    setRunStatus(s);
+    const a = asked.current;
+    if (!a || !s || s.state !== 'running' || !sameHandle(s.handle, a.handle)) return;
+    if (a.timer) forgetAsk(); else a.taken = true; // before the answer: the answer then starts no wait
+  };
+  const onStatusRef = useRef(onStatus);
+  onStatusRef.current = onStatus;
+  useEffect(() => () => forgetAsk(), []);
 
   /** Captured posts (userscript batches or a JSON import) merged into the tab of their account. */
   const storePosts = useCallback(async (h: string, captured: Post[]): Promise<boolean> => {
@@ -248,7 +295,8 @@ export function App() {
     hello: (v) => { setScriptVersion(v); },
     outbox: (b) => setOutbox(b),
     runs: (r) => setRuns(r),
-    status: (s) => setRunStatus(s),
+    status: (s) => onStatusRef.current(s),
+    command: (a) => onCommand.current(a),
     written: (w) => onWritten.current(w),
     notify: (on) => setNotifyOn(on),
     notice: (n) => setNotices((l) => pushNotice(l, n)),
@@ -320,16 +368,17 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected, sid]);
 
-  // ---- sync ----
-  const openSync = useCallback((mode: 'incremental' | 'full') => {
+  // ---- 👀 x.com ----
+  // one named window, reused (fidelity-accounts openFidelity): pressed twice it is the same tab. No `noopener`: with it
+  // the browser opens a new window every time. On x.com `#xsync=watch` is 👀 of the badge: Watch on and a read now
+  const openX = useCallback(() => {
     const h = readField();
     if (!h) return;
-    const list = h === handleRef.current ? posts : loadCachedPosts(h);
+    const list = sameHandle(h, handleRef.current) ? posts : loadCachedPosts(h);
     sendMeta(h, newestIds(list), list.length);
-    const path = cfg.withReplies ? `/${h}/with_replies` : `/${h}`;
-    say(mode === 'full' ? t('🔄 Full sync of @{handle}: the profile opens on x.com, the badge there scrolls it', { handle: h }) : t('⬇ Sync new of @{handle}: the profile opens on x.com, the badge there scrolls it', { handle: h }));
-    window.open(`https://x.com${path}#xsync=${mode}`, '_blank', 'noopener');
-  }, [readField, posts, cfg.withReplies, say]);
+    say(`👀 ${t('@{handle} opens on x.com: the badge there reads the new posts and keeps watching', { handle: h })}`);
+    window.open(`https://x.com/${h}#xsync=watch`, X_WINDOW);
+  }, [readField, posts, say]);
 
   const createSheet = useCallback(async () => {
     try {
@@ -440,7 +489,7 @@ export function App() {
         <div className="px-4">
           <Toolbar
             current={current} setCurrent={setCurrent} load={load} rocket={showRocket(settled, setup)} onRocket={openSetup} showSettings={showSettings} onSettings={toggleSettings} showLog={showLog} setShowLog={setShowLog} log={log}
-            scriptVersion={scriptVersion} connected={connected} email={email} sid={sid} openSync={openSync} cfg={cfg} isBusy={isBusy} connect={connect} disconnect={disconnect}
+            scriptVersion={scriptVersion} connected={connected} email={email} sid={sid} fieldHandle={fieldHandle} openX={openX} refresh={refresh} cfg={cfg} isBusy={isBusy} connect={connect} disconnect={disconnect}
             exportCsv={exportCsv} exportJson={exportJson} feed={feed} theme={theme}
           />
 
@@ -457,7 +506,7 @@ export function App() {
             <SettingsPanel
               state={setup} expand={expandSetup} theme={theme} cfg={cfg} setCfg={setCfg} connected={connected} email={email || cfg.lastAccountEmail} busy={isBusy} sheetTitle={sheetTitle}
               handle={handle} fieldHandle={fieldHandle} script={userscript} notifyOn={notifyOn} canExport={feed.length > 0}
-              onConnect={() => { void connect(true); }} onDisconnect={disconnect} onCreate={() => { void createSheet(); }} onList={() => { void listSheet(); }} onRead={() => openSync('incremental')}
+              onConnect={() => { void connect(true); }} onDisconnect={disconnect} onCreate={() => { void createSheet(); }} onList={() => { void listSheet(); }} onWatch={openX}
               onImport={() => fileInput.current?.click()} onExportCsv={exportCsv} onExportJson={exportJson}
             />
           </div>
