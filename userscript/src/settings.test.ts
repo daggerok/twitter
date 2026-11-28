@@ -15,13 +15,13 @@ describe('settings', () => {
     const s = normalize({ v: 2, delayMinMs: 5000, delayMaxMs: 1000, restMinSec: 30, restMaxSec: 1 });
     expect(s.delayMaxMs).toBe(5000);
     expect(s.restMaxSec).toBe(30);
-    expect(normalize({ withReplies: 'yes' }).withReplies).toBe(false);
-    expect(normalize({ withReplies: true }).withReplies).toBe(true);
+    // a setting of older versions (withReplies: a read walks every tab now) is dropped without an error
+    expect('withReplies' in normalize({ v: 2, withReplies: true })).toBe(false);
   });
 
   test('Save keeps the limits typed in the form (2.4.5 and earlier saved them as 0)', () => {
-    const s = fromForm({ maxPosts: '500', maxMinutes: '30', delayMinMs: '2000', watchEveryMin: '' }, true);
-    expect([s.v, s.maxPosts, s.maxMinutes, s.delayMinMs, s.watchEveryMin, s.withReplies]).toEqual([3, 500, 30, 2000, 1, true]);
+    const s = fromForm({ maxPosts: '500', maxMinutes: '30', delayMinMs: '2000', watchEveryMin: '' });
+    expect([s.v, s.maxPosts, s.maxMinutes, s.delayMinMs, s.watchEveryMin]).toEqual([3, 500, 30, 2000, 1]);
     expect(normalize(s)).toEqual(s);
   });
 
@@ -31,6 +31,6 @@ describe('settings', () => {
     expect(normalize({ v: 2, maxPosts: 500 })).toMatchObject({ v: 3, maxPosts: 500, tabs: ['posts', 'replies', 'reposts'] });
     expect(normalize({ v: 3, tabs: ['reposts', 'media', 'posts'] }).tabs).toEqual(['posts', 'reposts']);
     expect(normalize({ v: 3, tabs: [] }).tabs).toEqual(['posts', 'replies', 'reposts']);
-    expect(fromForm({ maxPosts: '0' }, false, ['replies']).tabs).toEqual(['replies']);
+    expect(fromForm({ maxPosts: '0' }, ['replies']).tabs).toEqual(['replies']);
   });
 });

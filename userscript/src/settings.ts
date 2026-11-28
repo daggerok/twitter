@@ -14,7 +14,6 @@ export type Settings = {
   restMaxSec: number;
   idleScrolls: number;   // stop after this many scrolls without a new post
   watchEveryMin: number; // Watch: reload the profile and sync the new posts every N minutes
-  withReplies: boolean;  // the viewer opens /with_replies instead of the posts tab
 };
 
 export const DEFAULTS: Settings = {
@@ -29,7 +28,6 @@ export const DEFAULTS: Settings = {
   restMaxSec: 12,
   idleScrolls: 8,
   watchEveryMin: 10,
-  withReplies: false,
 };
 
 const clampNum = (v: unknown, min: number, max: number, fallback: number): number => {
@@ -55,7 +53,6 @@ export function normalize(raw: unknown): Settings {
     restMaxSec: clampNum(r.restMaxSec, 0, 600, DEFAULTS.restMaxSec),
     idleScrolls: clampNum(r.idleScrolls, 2, 100, DEFAULTS.idleScrolls),
     watchEveryMin: clampNum(r.watchEveryMin, 1, 1440, DEFAULTS.watchEveryMin),
-    withReplies: r.withReplies === true,
   };
   if (s.delayMaxMs < s.delayMinMs) s.delayMaxMs = s.delayMinMs;
   if (s.restMaxSec < s.restMinSec) s.restMaxSec = s.restMinSec;
@@ -63,8 +60,8 @@ export function normalize(raw: unknown): Settings {
 }
 
 /** The settings form's values (text of each number field) to settings of the current version: the limits typed are kept. */
-export function fromForm(values: Record<string, string>, withReplies: boolean, tabs: readonly string[] = PLAN_TABS): Settings {
-  const next: Record<string, unknown> = { v: 3, withReplies, tabs };
+export function fromForm(values: Record<string, string>, tabs: readonly string[] = PLAN_TABS): Settings {
+  const next: Record<string, unknown> = { v: 3, tabs };
   Object.entries(values).forEach(([k, v]) => { next[k] = Number(v); });
   return normalize(next);
 }

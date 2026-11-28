@@ -37,13 +37,6 @@ export function openSettings(onSaved: (s: Settings) => void): void {
     inputs[f.key] = input;
     box.appendChild(row);
   });
-  const withReplies = document.createElement('label');
-  withReplies.style.cssText = 'display:flex;gap:8px;align-items:center';
-  const cb = document.createElement('input');
-  cb.type = 'checkbox';
-  cb.checked = s.withReplies;
-  withReplies.append(cb, 'Include replies (the viewer opens /with_replies)');
-  box.appendChild(withReplies);
   // the profile tabs one read walks (plan.ts)
   const tabsRow = document.createElement('div');
   tabsRow.style.cssText = 'display:flex;gap:12px;align-items:center;flex-wrap:wrap';
@@ -69,10 +62,10 @@ export function openSettings(onSaved: (s: Settings) => void): void {
     bar.appendChild(b);
     return b;
   };
-  btn('Defaults', false).onclick = () => { FIELDS.forEach((f) => { const i = inputs[f.key]; if (i) i.value = String(DEFAULTS[f.key]); }); cb.checked = DEFAULTS.withReplies; tabBoxes.forEach((t) => { t.box.checked = DEFAULTS.tabs.indexOf(t.tab) >= 0; }); };
+  btn('Defaults', false).onclick = () => { FIELDS.forEach((f) => { const i = inputs[f.key]; if (i) i.value = String(DEFAULTS[f.key]); }); tabBoxes.forEach((t) => { t.box.checked = DEFAULTS.tabs.indexOf(t.tab) >= 0; }); };
   btn('Cancel', false).onclick = () => wrap.remove();
   btn('Save', true).onclick = () => {
-    const saved = fromForm(Object.fromEntries(FIELDS.map((f) => [f.key, inputs[f.key]?.value ?? ''])), cb.checked, tabBoxes.filter((t) => t.box.checked).map((t) => t.tab));
+    const saved = fromForm(Object.fromEntries(FIELDS.map((f) => [f.key, inputs[f.key]?.value ?? ''])), tabBoxes.filter((t) => t.box.checked).map((t) => t.tab));
     saveSettings(saved);
     wrap.remove();
     onSaved(saved);
