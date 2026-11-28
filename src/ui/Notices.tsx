@@ -10,7 +10,7 @@
 // =========================================================================
 import * as React from 'react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { clickCloses, moved, NOTICE_OK_MS, type Notice } from '../shared/notice';
+import { clickCloses, moved, NOTICE_OK_MS, type Notice } from '../../shared/notice';
 
 export const NOTICE_FADE_MS = 300; // as long as the way out in index.css (.notice.out)
 
