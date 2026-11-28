@@ -1,8 +1,10 @@
 /// <reference lib="esnext" />
 import { gmGet, gmSet, KEYS } from './gm';
+import { isPlanTab, PLAN_TABS, type PlanTab } from './plan';
 
 export type Settings = {
-  v: number;             // settings version: 2 made the limits off by default (0 = no limit)
+  v: number;             // settings version: 2 made the limits off by default (0 = no limit), 3 added the tabs of a read
+  tabs: PlanTab[];       // the profile tabs one read walks (plan.ts); all three by default (owner 2026-11-28)
   maxPosts: number;      // stop a run at this many posts seen, 0 = never (the owner stops it, or the timeline ends)
   maxMinutes: number;    // stop a run after this many minutes, 0 = never
   delayMinMs: number;    // wait between scrolls, random in [min, max]
@@ -16,7 +18,8 @@ export type Settings = {
 };
 
 export const DEFAULTS: Settings = {
-  v: 2,
+  v: 3,
+  tabs: PLAN_TABS,
   maxPosts: 0,
   maxMinutes: 0,
   delayMinMs: 1500,
@@ -37,9 +40,12 @@ const clampNum = (v: unknown, min: number, max: number, fallback: number): numbe
 export function normalize(raw: unknown): Settings {
   const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Partial<Record<keyof Settings, unknown>>;
   // settings saved before v2 carried the old limits (2000 posts, 15 minutes): those become "no limit"
-  const old = r.v !== 2;
+  const old = r.v !== 2 && r.v !== 3;
+  // settings saved before v3 carry no tabs: all three; a saved choice is kept in X's order, an empty one means the default
+  const picked = Array.isArray(r.tabs) ? PLAN_TABS.filter((t) => (r.tabs as unknown[]).filter(isPlanTab).indexOf(t) >= 0) : [];
   const s: Settings = {
-    v: 2,
+    v: 3,
+    tabs: picked.length ? picked : PLAN_TABS.slice(),
     maxPosts: old ? DEFAULTS.maxPosts : clampNum(r.maxPosts, 0, 1_000_000, DEFAULTS.maxPosts),
     maxMinutes: old ? DEFAULTS.maxMinutes : clampNum(r.maxMinutes, 0, 100_000, DEFAULTS.maxMinutes),
     delayMinMs: clampNum(r.delayMinMs, 500, 60_000, DEFAULTS.delayMinMs),
@@ -57,8 +63,8 @@ export function normalize(raw: unknown): Settings {
 }
 
 /** The settings form's values (text of each number field) to settings of the current version: the limits typed are kept. */
-export function fromForm(values: Record<string, string>, withReplies: boolean): Settings {
-  const next: Record<string, unknown> = { v: 2, withReplies };
+export function fromForm(values: Record<string, string>, withReplies: boolean, tabs: readonly string[] = PLAN_TABS): Settings {
+  const next: Record<string, unknown> = { v: 3, withReplies, tabs };
   Object.entries(values).forEach(([k, v]) => { next[k] = Number(v); });
   return normalize(next);
 }
