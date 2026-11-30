@@ -21,6 +21,7 @@ type PageMessage =
   | { source: 'xsync-page'; type: 'hello' }
   | { source: 'xsync-page'; type: 'ack'; ids: string[] }
   | { source: 'xsync-page'; type: 'notify'; on: boolean }
+  | { source: 'xsync-page'; type: 'watch-off' }
   | { source: 'xsync-page'; type: 'command'; kind: 'read'; handle: string }
   | { source: 'xsync-page'; type: 'meta'; handle: string; newestId: string; count: number };
 
@@ -39,6 +40,7 @@ export function installViewerBridge(version: string): void {
   const pushOutbox = () => send({ type: 'outbox', batches: gmGet<Batch[]>(KEYS.outbox, []) });
   const pushRuns = () => send({ type: 'runs', runs: gmGet<Run[]>(KEYS.runs, []) });
   const pushStatus = () => send({ type: 'status', status: gmGet<Status | null>(KEYS.status, null) });
+  const pushWatch = () => { const w = gmGet<{ handle?: unknown } | null>(KEYS.watch, null); send({ type: 'watch', handle: w && typeof w.handle === 'string' ? w.handle : '' }); };
   const pushNotify = () => send({ type: 'notify', on: gmGet<boolean>(NOTIFY_KEY, false) === true });
 
   pageWindow().addEventListener('message', (event: MessageEvent) => {
@@ -51,6 +53,11 @@ export function installViewerBridge(version: string): void {
       pushRuns();
       pushStatus();
       pushNotify();
+      pushWatch();
+    } else if (data.type === 'watch-off') {
+      // 👀 pressed in the viewer while it shows watching: the Watch ends, the x.com tab sees the change (main.ts)
+      gmDel(KEYS.watch);
+      pushWatch();
     } else if (data.type === 'notify') {
       gmSet(NOTIFY_KEY, data.on === true);
       pushNotify();
@@ -91,6 +98,8 @@ export function installViewerBridge(version: string): void {
   // notifications (shared/notice.ts): the 🔔 switch both ways, the newest notice and the mark of a write to the sheet as
   // they come from x.com (never the stored ones on hello: the viewer shows what happens now), and the heartbeat of a
   // visible viewer tab, so x.com sends a browser notification only when no viewer is on screen
+  // 👀 Watch as the x.com side keeps it ({ handle, since } or nothing): the viewer shows it as the pulsing dot on its 👀
+  gmOnChange(KEYS.watch, pushWatch);
   gmOnChange(NOTIFY_KEY, pushNotify);
   gmOnChange(NOTICE_KEY, (notice) => send({ type: 'notice', notice }));
   gmOnChange(WRITTEN_KEY, (written) => send({ type: 'written', written }));

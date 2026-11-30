@@ -14,6 +14,8 @@ export const RU: Record<string, string> = {
   'connected as {email}': 'подключены как {email}',
   connected: 'подключены',
   'not connected': 'не подключены',
+  'Watching @{handle} on x.com: its tab checks for new posts every few minutes and the rows here follow. Click to stop': 'Слежу за @{handle} на x.com: его вкладка проверяет новые посты каждые несколько минут, строки здесь обновляются сами. Нажми, чтобы остановить',
+  'Watch is off: the x.com tab stops checking for new posts': 'Слежение выключено: вкладка x.com больше не проверяет новые посты',
   'Watch @{handle} on x.com: the profile opens in one x.com tab (pressed again, the same tab), its badge reads the new posts and keeps watching': 'Следить за @{handle} на x.com: профиль откроется в одной вкладке x.com (повторное нажатие откроет ту же), значок там прочитает новые посты и продолжит следить',
   'Watch on x.com (type a profile link or @handle in the field first)': 'Следить на x.com (сначала введи ссылку на профиль или @handle в поле)',
   'Google Sheets connected': 'Google Sheets подключены',
