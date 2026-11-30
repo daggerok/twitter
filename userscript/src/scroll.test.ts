@@ -2,7 +2,7 @@
 /// <reference lib="esnext" />
 import { describe, expect, test } from 'bun:test';
 import { samplePost } from '../../shared/post.test';
-import { pageKey, TimelineFeed } from './scroll';
+import { isRetryLabel, pageKey, TimelineFeed } from './scroll';
 
 describe('TimelineFeed', () => {
   test('pageKey: one profile tab of one account, the handle in any case', () => {
@@ -22,5 +22,14 @@ describe('TimelineFeed', () => {
     feed.keepOnly('some_one/replies');
     expect(feed.take().map((p) => p.id)).toEqual(['4', '5']);
     expect(feed.waiting).toBe(0);
+  });
+});
+
+describe('the Retry card of X', () => {
+  test('its button is known by its label in English and Russian, with the spaces X puts around it', () => {
+    expect(['Retry', 'Try again', 'Повторить попытку', '  Повторить попытку \n', 'повторить'].map(isRetryLabel)).toEqual([true, true, true, true, true]);
+  });
+  test('other buttons of the page are not it', () => {
+    expect(['Читать', 'Показать ещё', 'Повторить попытку позже или никогда', '', 'Retry later'].map(isRetryLabel)).toEqual([false, false, false, false, false]);
   });
 });

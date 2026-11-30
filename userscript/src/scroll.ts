@@ -38,12 +38,17 @@ async function whileVisible(): Promise<void> {
 // "Повторить попытку"), so the Retry button is found by its known labels and, failing that, by its place: a short
 // button with an icon in the primary column after the last post card, outside every article.
 const RETRY_WAIT_MIN = [1, 2, 5, 10, 15];
+/** The label of X's Retry button in the languages it is known in (the owner's X is Russian: "Повторить попытку"). */
+export const isRetryLabel = (text: string): boolean => RETRY_LABELS.test(text.trim());
 const RETRY_LABELS = /^(retry|try again|повторить попытку|повторить|reintentar|réessayer|erneut versuchen|riprova|tentar novamente|opnieuw proberen|spróbuj ponownie|yeniden dene|försök igen|prøv igen|再試行|重试|다시 시도)$/i;
 
 function retryButton(): HTMLElement | null {
-  const column = document.querySelector<HTMLElement>('[data-testid="primaryColumn"]') || document.body;
-  const buttons = Array.from(column.querySelectorAll<HTMLElement>('[role="button"]')).filter((b) => !b.closest('article'));
-  const byLabel = buttons.find((b) => RETRY_LABELS.test((b.textContent || '').trim()));
+  // the timeline column: a test id until Nov 2026, the page's main part since; the script's own badge is never looked at
+  const column = document.querySelector<HTMLElement>('[data-testid="primaryColumn"]') || document.querySelector<HTMLElement>('main') || document.body;
+  // X draws its buttons as native <button> since Nov 2026 (before: div[role=button]); the owner's 30 Nov run did not see
+  // the Retry card with only the old spelling, called the timeline ended and left the rest of Reposts unread
+  const buttons = Array.from(column.querySelectorAll<HTMLElement>('button, [role="button"]')).filter((b) => !b.closest('article') && !b.closest('#xsync-badge'));
+  const byLabel = buttons.find((b) => isRetryLabel(b.textContent || ''));
   if (byLabel) return byLabel;
   const articles = column.querySelectorAll('article');
   const last = articles[articles.length - 1];
@@ -205,6 +210,9 @@ export async function runSync(o: RunOptions, feed: TimelineFeed): Promise<RunRes
         }
         grew = sink.posts.size > before;
       }
+      // X's error card is on screen: this is a rate limit, not the end. Back to the loop, whose first check waits and
+      // clicks Retry with a growing pause until posts come back or 🛑 is pressed
+      if (!grew && errorCardShown()) { idle = 0; continue; }
       if (!grew) return result('end_of_timeline');
       idle = 0;
     }
