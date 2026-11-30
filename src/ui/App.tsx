@@ -24,6 +24,7 @@ import { pushNotice, type Notice } from '../../shared/notice';
 import { reloadDelay, type Written } from '../../shared/written';
 import { download } from '../app/browser';
 import { loadConfig, REPO_URL, saveConfig, USERSCRIPT_URL, type Config } from '../app/config';
+import { quietPointerFocus } from '../app/focus';
 import { errorText, fmtDate } from '../app/format';
 import { locale, t } from '../app/i18n';
 import { cachePosts, cleanHandle, exportName, isHandle, loadCachedPosts } from '../app/posts';
@@ -98,6 +99,7 @@ export function App() {
     setLog((l) => [{ ts: new Date().toLocaleTimeString(locale()), msg }, ...l].slice(0, 200));
   }, []);
 
+  useEffect(() => quietPointerFocus(), []);
   useEffect(() => { document.documentElement.lang = language; }, [language]);
   useEffect(() => { lsSet(THEME_KEY, themeMode); }, [themeMode]);
   useEffect(() => { if (themeMode !== 'auto') return undefined; const tick = () => setNight(isNight()); tick(); const t = window.setInterval(tick, 60_000); return () => window.clearInterval(t); }, [themeMode]);
