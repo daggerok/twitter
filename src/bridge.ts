@@ -18,6 +18,7 @@ export type BridgeEvents = {
   runs: (runs: Run[]) => void;
   status: (status: Status) => void;
   notify: (on: boolean) => void;        // the 🔔 switch as the userscript keeps it
+  watch: (handle: string) => void;      // the profile 👀 Watch is on for ('' = Watch is off)
   notice: (notice: Notice) => void;     // a run just ended or a write failed (only while 🔔 is on)
   written: (written: Written) => void;  // the userscript just wrote rows to a tab from x.com
   command: (answer: CommandAnswer) => void; // the ask of ↻ was stored for the x.com tab, or refused for the 10 minute gap
@@ -35,6 +36,7 @@ export function connectBridge(on: BridgeEvents): () => void {
     else if (d.type === 'runs') on.runs(Array.isArray(d.runs) ? d.runs : []);
     else if (d.type === 'status') on.status(d.status || null);
     else if (d.type === 'notify') on.notify(d.on === true);
+    else if (d.type === 'watch') on.watch(typeof (d as { handle?: unknown }).handle === 'string' ? (d as { handle: string }).handle : '');
     else if (d.type === 'notice') { const n = freshNotice(d.notice, Date.now()); if (n) on.notice(n); }
     else if (d.type === 'written') { const w = freshWritten(d.written, Date.now()); if (w) on.written(w); }
     else if (d.type === 'command' && isCommandHandle(d.handle)) on.command({ handle: d.handle, accepted: d.accepted === true, waitMs: Math.max(0, Number(d.waitMs) || 0) });
@@ -45,6 +47,8 @@ export function connectBridge(on: BridgeEvents): () => void {
 }
 
 /** Turn the userscript's notifications on or off (it answers with `notify`). */
+/** End the Watch (the userscript answers with `watch`). */
+export const stopWatch = (): void => post({ type: 'watch-off' });
 export const setNotify = (on: boolean): void => post({ type: 'notify', on });
 /** ↻: ask an open x.com tab of the profile to read it (shared/command.ts); the script answers with `command`. */
 export const askRead = (handle: string): void => post({ type: 'command', kind: 'read', handle });

@@ -301,6 +301,8 @@ function onX(): void {
   const boot = () => {
     mountIfProfile();
     gmOnChange(NOTIFY_KEY, () => badge.notifying(notifying())); // switched in the viewer's Setup
+    // Watch ended from the viewer's 👀 (or in another x.com tab): no more reloads here, the badge says so
+    gmOnChange(KEYS.watch, () => { if (watching()) return; window.clearInterval(watchCountdown); window.clearTimeout(watchTimer); watchTimer = 0; badge.setWatch(''); });
     gmMenu('X sync: read this profile (new posts; everything when the sheet has none)', () => { void start('incremental'); });
     gmMenu('X sync: read everything again, down to the oldest post', () => { void start('full'); });
     gmMenu('X sync: settings', () => openSettings(() => badge.set('settings saved')));

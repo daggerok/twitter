@@ -31,7 +31,7 @@ import { PANEL_LOG_KEY, PANEL_SETUP_KEY } from '../app/reset';
 import { autoOpen, laterThisSession, saidLater, setupDone, setupState, showRocket, type SetupState } from '../app/setup';
 import { CURRENT_KEY, FILTERS_KEY, lsGet, lsJson, lsSet, SCALE_KEY, THEME_KEY } from '../app/storage';
 import { PAGE_SIZE, scaleFrom, sliderToScale, tableFrom } from '../app/view';
-import { ackBatches, askRead, connectBridge, sendMeta, type Batch, type Run, type Status } from '../bridge';
+import { ackBatches, askRead, connectBridge, sendMeta, stopWatch, type Batch, type Run, type Status } from '../bridge';
 import { applyTable, postsFromJson, toCsv, type TableState } from '../filters';
 import { fetchEmail, GoogleSession } from '../gis';
 import { isDark, isNight, isThemeMode, nextMode, type ThemeMode } from '../theme';
@@ -299,6 +299,7 @@ export function App() {
     command: (a) => onCommand.current(a),
     written: (w) => onWritten.current(w),
     notify: (on) => setNotifyOn(on),
+    watch: (h) => setWatched(h),
     notice: (n) => setNotices((l) => pushNotice(l, n)),
   }), []);
 
@@ -371,6 +372,11 @@ export function App() {
   // ---- 👀 x.com ----
   // one named window, reused (fidelity-accounts openFidelity): pressed twice it is the same tab. No `noopener`: with it
   // the browser opens a new window every time. On x.com `#xsync=watch` is 👀 of the badge: Watch on and a read now
+  const [watched, setWatched] = useState(''); // the profile Watch is on for, as the userscript keeps it ('' = off)
+  const endWatch = useCallback(() => {
+    stopWatch();
+    say(`👀 ${t('Watch is off: the x.com tab stops checking for new posts')}`);
+  }, [say]);
   const openX = useCallback(() => {
     const h = readField();
     if (!h) return;
@@ -489,7 +495,7 @@ export function App() {
         <div className="px-4">
           <Toolbar
             current={current} setCurrent={setCurrent} load={load} rocket={showRocket(settled, setup)} onRocket={openSetup} showSettings={showSettings} onSettings={toggleSettings} showLog={showLog} setShowLog={setShowLog} log={log}
-            scriptVersion={scriptVersion} connected={connected} email={email} sid={sid} fieldHandle={fieldHandle} openX={openX} refresh={refresh} cfg={cfg} isBusy={isBusy} connect={connect} disconnect={disconnect}
+            scriptVersion={scriptVersion} connected={connected} email={email} sid={sid} fieldHandle={fieldHandle} openX={openX} endWatch={endWatch} watching={!!fieldHandle && sameHandle(watched, fieldHandle)} refresh={refresh} cfg={cfg} isBusy={isBusy} connect={connect} disconnect={disconnect}
             exportCsv={exportCsv} exportJson={exportJson} feed={feed} theme={theme}
           />
 

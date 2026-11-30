@@ -10,11 +10,12 @@ import { maskEmail } from '../mask';
 import { LangButton } from './LangButton';
 import type { LogLine } from './LogConsole';
 import { ThemeButton, type Theme } from './ThemeButton';
+import { WatchButton } from './WatchButton';
 
-export function Toolbar({ current, setCurrent, load, refresh, rocket, onRocket, showSettings, onSettings, showLog, setShowLog, log, scriptVersion, connected, email, sid, fieldHandle, openX, cfg, isBusy, connect, disconnect, exportCsv, exportJson, feed, theme }: {
+export function Toolbar({ current, setCurrent, load, refresh, rocket, onRocket, showSettings, onSettings, showLog, setShowLog, log, scriptVersion, connected, email, sid, fieldHandle, openX, endWatch, watching, cfg, isBusy, connect, disconnect, exportCsv, exportJson, feed, theme }: {
   current: string; setCurrent: (v: string) => void; load: () => Promise<unknown>; refresh: () => Promise<void>;
   rocket: boolean; onRocket: () => void; showSettings: boolean; onSettings: () => void; showLog: boolean; setShowLog: Dispatch<SetStateAction<boolean>>; log: LogLine[];
-  scriptVersion: string; connected: boolean; email: string; sid: string; fieldHandle: string; openX: () => void; cfg: Config; isBusy: boolean;
+  scriptVersion: string; connected: boolean; email: string; sid: string; fieldHandle: string; openX: () => void; endWatch: () => void; watching: boolean; cfg: Config; isBusy: boolean;
   connect: (interactive: boolean) => Promise<boolean>; disconnect: () => void; exportCsv: () => void; exportJson: () => void; feed: Post[];
   theme: Theme;
 }) {
@@ -37,7 +38,7 @@ export function Toolbar({ current, setCurrent, load, refresh, rocket, onRocket, 
         </button>
         {/* every button is always there (no toolbar jumps): disabled when it makes no sense right now */}
         {/* 👀 the fidelity-accounts way: one x.com tab for the profile in the field, reused, its badge reads and watches it */}
-        <button type="button" className="tb" title={fieldHandle ? t('Watch @{handle} on x.com: the profile opens in one x.com tab (pressed again, the same tab), its badge reads the new posts and keeps watching', { handle: fieldHandle }) : t('Watch on x.com (type a profile link or @handle in the field first)')} onClick={openX} disabled={!fieldHandle} data-watch-x>👀</button>
+        <WatchButton handle={fieldHandle} watching={watching} userscript={scriptVersion} onWatch={openX} onStop={endWatch} />
         <button className="tb blue" title={cfg.clientId ? (connected ? t('Google Sheets connected') : t('Connect Google Sheets')) : t('Connect Google Sheets (paste the Client ID in Settings first)')} onClick={() => { void connect(true); }} disabled={isBusy || connected || !cfg.clientId}>☁️</button>
         <button className="tb rose" title={connected ? t('Disconnect Google') : t('Disconnect Google (not connected)')} onClick={disconnect} disabled={isBusy || !connected}>🔌</button>
         <button className="tb green" title={connected && sid ? t('Ensure the tab and reload the posts from Google Sheets; an open x.com tab of the profile is asked to read the new posts (at most once in 10 minutes)') : t('Ensure the tab and reload the posts from Google Sheets (connect Google and set the spreadsheet first)')} onClick={() => { void refresh(); }} disabled={isBusy || !connected || !sid || !current.trim()}>↻</button>
