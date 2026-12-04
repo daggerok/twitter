@@ -5,7 +5,7 @@
 // - Sticky toolbar: the 𝕏 mark, the handle input (Enter or ➕ adds an account), borderless icon buttons:
 //   🚀 Get started (only while a step is open), ⚙️ settings (slides open), status dots (userscript, Google) that toggle the log,
 //   👀 the profile on x.com, ☁️ connect / 🔌 disconnect, ↻ reload the account from the sheet and ask the x.com tab to read it,
-//   📥 CSV and JSON, 🇺🇸 / 🇷🇺 language (src/app/i18n.ts), 🌙 / ☀ theme
+//   Export (a tray icon, CSV or JSON), 🇺🇸 / 🇷🇺 language (src/app/i18n.ts), 🌙 / ☀ theme
 // - Settings (the fidelity-accounts panel, src/ui/SettingsPanel.tsx): 🚀 Get started with the open steps (src/app/setup.ts),
 //   Google Sheets (account, spreadsheet, masked fields), the script and the posts files, User preferences, Reset.
 //   Client ID and spreadsheet id stay in localStorage, the Google token too until it expires (src/gis.ts)
