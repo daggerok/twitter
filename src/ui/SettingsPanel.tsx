@@ -13,6 +13,7 @@ import { readSections, saveSection, sectionOpen } from '../app/sections';
 import { openSteps, setupDone, setupStarted, settingsField, type SetupState } from '../app/setup';
 import { maskEmail, maskId, maskSheetField, maskSpreadsheetUrl } from '../mask';
 import { spreadsheetId, spreadsheetUrl, tabOf } from '../sheets';
+import { FeedExport, FeedImport } from './FeedFiles';
 import { GetStarted, Needs } from './GetStarted';
 import { MaskedField, RevealCopy } from './MaskedField';
 import { NotifySetting } from './NotifySetting';
@@ -113,13 +114,10 @@ export function SettingsPanel(p: SettingsPanelProps) {
           <SettingRow name="script" control={<a className="btn sm" href={USERSCRIPT_URL}>{p.script ? t('Reinstall') : t('Install the script')}</a>}>
             {t('Script')}: {p.script ? <b>v{p.script}</b> : t('not seen on this page')}. {t('Tampermonkey runs it on x.com and on this page.')}
           </SettingRow>
-          <SettingRow name="import" control={<button type="button" className="btn sm" onClick={p.onImport}>{t('Import JSON')}</button>}>
+          <SettingRow name="import" control={<FeedImport onImport={p.onImport} />}>
             {t('A JSON file downloaded from the badge on x.com: its posts go into the tab of their account')}
           </SettingRow>
-          <SettingRow name="export" control={<>
-            <button type="button" className="btn sm" onClick={p.onExportCsv} disabled={!p.canExport}>📥 CSV</button>
-            <button type="button" className="btn sm" onClick={p.onExportJson} disabled={!p.canExport}>📥 JSON</button>
-          </>}>
+          <SettingRow name="export" control={<FeedExport disabled={!p.canExport} onCsv={p.onExportCsv} onJson={p.onExportJson} />}>
             {t('The posts of the filtered feed as a file')}
           </SettingRow>
         </div>

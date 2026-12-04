@@ -1,12 +1,13 @@
 /// <reference lib="esnext" />
 // The toolbar row: the handle field, 🚀 (only while a setup step is open), ⚙️, the status dots (they open the log), 👀 x.com,
-// ☁️ and 🔌 Google, ↻ reload (and the ask to the x.com tab), the exports, the language, the theme.
+// ☁️ and 🔌 Google, ↻ reload (and the ask to the x.com tab), the Export icon (CSV or JSON), the language, the theme.
 import * as React from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { Post } from '../../shared/post';
 import type { Config } from '../app/config';
 import { t } from '../app/i18n';
 import { maskEmail } from '../mask';
+import { FeedExport } from './FeedFiles';
 import { LangButton } from './LangButton';
 import type { LogLine } from './LogConsole';
 import { ThemeButton, type Theme } from './ThemeButton';
@@ -42,8 +43,8 @@ export function Toolbar({ current, setCurrent, load, refresh, rocket, onRocket, 
         <button className="tb blue" title={cfg.clientId ? (connected ? t('Google Sheets connected') : t('Connect Google Sheets')) : t('Connect Google Sheets (paste the Client ID in Settings first)')} onClick={() => { void connect(true); }} disabled={isBusy || connected || !cfg.clientId}>☁️</button>
         <button className="tb rose" title={connected ? t('Disconnect Google') : t('Disconnect Google (not connected)')} onClick={disconnect} disabled={isBusy || !connected}>🔌</button>
         <button className="tb green" title={connected && sid ? t('Ensure the tab and reload the posts from Google Sheets; an open x.com tab of the profile is asked to read the new posts (at most once in 10 minutes)') : t('Ensure the tab and reload the posts from Google Sheets (connect Google and set the spreadsheet first)')} onClick={() => { void refresh(); }} disabled={isBusy || !connected || !sid || !current.trim()}>↻</button>
-        <button className="tb green flex-col leading-none" title={t('Export CSV of the filtered feed')} onClick={exportCsv} disabled={!feed.length}>📥<span className="text-[8px] font-bold tracking-wide">CSV</span></button>
-        <button className="tb green flex-col leading-none" title={t('Export JSON of the filtered feed')} onClick={exportJson} disabled={!feed.length}>📥<span className="text-[8px] font-bold tracking-wide">JSON</span></button>
+        {/* one Export icon, its menu holds CSV and JSON (.claude/docs/patterns/export-import-icons) */}
+        <FeedExport disabled={!feed.length} onCsv={exportCsv} onJson={exportJson} />
         {/* the language right before the theme, the theme stays last (the fidelity-accounts order) */}
         <LangButton />
         <ThemeButton theme={theme} />
