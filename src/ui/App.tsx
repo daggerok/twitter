@@ -30,13 +30,13 @@ import { locale, t } from '../app/i18n';
 import { cachePosts, cleanHandle, exportName, isHandle, loadCachedPosts } from '../app/posts';
 import { PANEL_LOG_KEY, PANEL_SETUP_KEY } from '../app/reset';
 import { autoOpen, laterThisSession, saidLater, setupDone, setupState, showRocket, type SetupState } from '../app/setup';
-import { CURRENT_KEY, FILTERS_KEY, lsGet, lsJson, lsSet, SCALE_KEY, THEME_KEY } from '../app/storage';
+import { CURRENT_KEY, FILTERS_KEY, lsGet, lsJson, lsSet, SCALE_KEY } from '../app/storage';
 import { PAGE_SIZE, scaleFrom, sliderToScale, tableFrom } from '../app/view';
 import { APP_VERSION } from '../app/version';
 import { ackBatches, askRead, connectBridge, sendMeta, stopWatch, type Batch, type Run, type Status } from '../bridge';
 import { applyTable, postsFromJson, toCsv, type TableState } from '../filters';
 import { fetchEmail, GoogleSession } from '../gis';
-import { isDark, isNight, isThemeMode, nextMode, type ThemeMode } from '../theme';
+import { useTheme } from './useTheme';
 import { createSpreadsheet, ensureTab, handleOfTab, listTabs, readPosts, spreadsheetId, tabOf, writePostRow, writePosts } from '../sheets';
 import { Feed } from './Feed';
 import { Lightbox, type LightboxItem } from './Lightbox';
@@ -56,9 +56,7 @@ const X_WINDOW = 'xsync-x';
 
 export function App() {
   const language = useLang(); // a switch draws the whole viewer again in the other language
-  const [themeMode, setThemeMode] = useState<ThemeMode>(() => { const v = lsGet(THEME_KEY); return isThemeMode(v) ? v : 'light'; });
-  const [night, setNight] = useState(() => isNight());
-  const dark = isDark(themeMode, night);
+  const theme = useTheme(); // light, dark or system (Auto follows the OS setting live)
   const [cfg, setCfg] = useState<Config>(loadConfig);
   // the open panels survive a reload (owner: the debug console open before a refresh is open after it). ⚙️ Settings
   // remember only what a click did; on a browser with nothing set up they slide down by themselves once the page settled
@@ -103,9 +101,6 @@ export function App() {
 
   useEffect(() => quietPointerFocus(), []);
   useEffect(() => { document.documentElement.lang = language; }, [language]);
-  useEffect(() => { lsSet(THEME_KEY, themeMode); }, [themeMode]);
-  useEffect(() => { if (themeMode !== 'auto') return undefined; const tick = () => setNight(isNight()); tick(); const t = window.setInterval(tick, 60_000); return () => window.clearInterval(t); }, [themeMode]);
-  useEffect(() => { document.documentElement.classList.toggle('dark', dark); document.documentElement.style.backgroundColor = dark ? '#020617' : '#f8fafc'; }, [dark]);
   useEffect(() => { saveConfig(cfg); }, [cfg]);
   useEffect(() => { lsSet(CURRENT_KEY, current); }, [current]);
   useEffect(() => { lsSet(SCALE_KEY, String(scaleSlider)); }, [scaleSlider]);
@@ -488,7 +483,6 @@ export function App() {
     if (e.key === 'Enter' && el.tagName === 'INPUT' && el.closest('[data-get-started]')) closeSettings();
   };
   const fieldHandle = isHandle(cleanHandle(current)) ? cleanHandle(current) : '';
-  const theme = { mode: themeMode, night, dark, cycle: () => setThemeMode((m) => nextMode(m)) };
 
   return (
     <div className="h-dvh flex flex-col">

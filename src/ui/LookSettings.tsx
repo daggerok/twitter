@@ -10,5 +10,5 @@ import { ThemeButton, type Theme } from './ThemeButton';
 
 /** the theme and the language on one line: the theme button says its mode by its icon, so it needs no words beside it */
 export function ThemeLanguageSetting({ theme }: { theme: Theme }) {
-  return <SettingRow name="look" control={<><ThemeButton theme={theme} /><LangButton /></>}>{t('The language of the app')}</SettingRow>;
+  return <SettingRow name="look" control={<><ThemeButton theme={theme} /><LangButton /></>}>{t('The theme and the language of the app. The theme button moves Light, Dark, Auto; an A on its icon means Auto: the page follows the theme of your system at once')}</SettingRow>;
 }

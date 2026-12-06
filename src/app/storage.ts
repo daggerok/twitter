@@ -2,7 +2,7 @@
 // ---- Storage (config, accounts, a copy of the posts; the view): the localStorage keys and the try/catch helpers ----
 
 export const PREFIX = 'twitter';
-export const THEME_KEY = `${PREFIX}-theme`;
+export { THEME_KEY } from '../theme';
 export const CONFIG_KEY = `${PREFIX}-gs-config`;
 export const FILTERS_KEY = `${PREFIX}-filters`;
 export const CURRENT_KEY = `${PREFIX}-current`;

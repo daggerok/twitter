@@ -15,13 +15,20 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link href="./index.css" type="text/css" rel="stylesheet" />
 
-  <!-- Synchronous theme init (prevents flash, same strategy as credit-cards-reports and fidelity-reports) -->
-  <script>
+  <!-- Pre-paint theme (no flash): same logic as readThemeMode and isDarkTheme of src/theme.ts, theme-inline.test.ts keeps both in step.
+       A saved auto (the old clock mode) is not a mode: it reads as system -->
+  <meta name="color-scheme" content="light dark" />
+  <script id="theme-boot">
     (function () {
-      var dark = false;
-      try { dark = localStorage.getItem('twitter-theme') === 'dark'; } catch (e) {}
-      document.documentElement.classList.toggle('dark', dark);
-      document.documentElement.style.backgroundColor = dark ? '#020617' : '#f8fafc';
+      var m = 'system', sys = false;
+      try { var v = localStorage.getItem('twitter-theme'); if (v === 'light' || v === 'dark' || v === 'system') m = v; } catch (e) {}
+      try { sys = window.matchMedia('(prefers-color-scheme: dark)').matches; } catch (e) {}
+      var dark = m === 'system' ? sys : m === 'dark';
+      var root = document.documentElement;
+      root.classList.toggle('dark', dark);
+      root.dataset.themeMode = m;
+      root.style.backgroundColor = dark ? '#020617' : '#f8fafc';
+      root.style.colorScheme = dark ? 'dark' : 'light';
     })();
   </script>
 
