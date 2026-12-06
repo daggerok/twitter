@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import type { Post } from '../../shared/post';
-import { COLS, EMPTY_TABLE, hasFilters, MEDIA_KINDS, TYPE_KINDS, type ColKey, type MediaKind, type TableState, type TypeKind } from '../filters';
+import { COLS, EMPTY_TABLE, hasFilters, listAll, listState, MEDIA_KINDS, TYPE_KINDS, type ColKey, type MediaKind, type TableState, type TypeKind } from '../filters';
 import { t } from '../app/i18n';
 import type { LightboxItem } from './Lightbox';
 import { PostRow } from './PostRow';
@@ -75,7 +75,8 @@ export function Feed({ feed, posts, busy, shown, table, setTable, scale, scaleSl
                             const ticked: string[] = col === 'media' ? table.media : table.types;
                             const kinds: { key: string; label: string }[] = col === 'media' ? MEDIA_KINDS : TYPE_KINDS;
                             const toggle = (k: string) => (col === 'media' ? toggleMedia(k as MediaKind) : toggleType(k as TypeKind));
-                            const clear = () => setTable((t) => (col === 'media' ? { ...t, media: [] } : { ...t, types: [] }));
+                            const pick = (keys: string[]) => setTable((t) => (col === 'media' ? { ...t, media: keys as MediaKind[] } : { ...t, types: keys as TypeKind[] }));
+                            const { allDisabled, noneDisabled } = listState(kinds, ticked);
                             const help = col === 'media'
                               ? t('Media: tick what the post must have (Photo, Video, GIF, Media = any) or must not have (the ! twins); nothing ticked = every post')
                               : t('Type: tick the kinds to show (Post, Reply, Repost, Quote, Pinned) or to leave out (the ! twins); nothing ticked = every post');
@@ -87,7 +88,10 @@ export function Feed({ feed, posts, busy, shown, table, setTable, scale, scaleSl
                                   {kinds.map((m) => (
                                     <label key={m.key} className="flex items-center gap-2 cursor-pointer whitespace-nowrap"><input type="checkbox" checked={ticked.includes(m.key)} onChange={() => toggle(m.key)} {...{ [`data-${col}-kind`]: m.key }} /> {t(m.label)}</label>
                                   ))}
-                                  <button type="button" className="btn sm w-full justify-center" onClick={clear} disabled={!ticked.length}>{t('All')}</button>
+                                  <div className="flex gap-1">
+                                    <button type="button" className="btn sm flex-1 justify-center" onClick={() => pick(listAll(kinds))} disabled={allDisabled} data-list-all>{t('All')}</button>
+                                    <button type="button" className="btn sm flex-1 justify-center" onClick={() => pick([])} disabled={noneDisabled} data-list-none>{t('None')}</button>
+                                  </div>
                                 </div>
                               </details>
                             );

@@ -191,6 +191,7 @@ export const RU: Record<string, string> = {
   'Media: tick what the post must have (Photo, Video, GIF, Media = any) or must not have (the ! twins); nothing ticked = every post': 'Медиа: отметь, что в посте должно быть (Фото, Видео, GIF, Медиа = любое) или чего быть не должно (пары с !); ничего не отмечено = все посты',
   'Type: tick the kinds to show (Post, Reply, Repost, Quote, Pinned) or to leave out (the ! twins); nothing ticked = every post': 'Тип: отметь, какие показать (Пост, Ответ, Репост, Цитата, Закреплён) или убрать (пары с !); ничего не отмечено = все посты',
   All: 'Все',
+  None: 'Ничего',
   'Type an X profile link or @handle in the field above, then 👀 to read its posts on x.com (or Enter to show what the sheet already has).': 'Введи ссылку на профиль X или @handle в поле выше, затем 👀, чтобы прочитать посты на x.com (или Enter, чтобы показать то, что уже есть в таблице).',
   'Nothing matches these filters.': 'Под эти фильтры ничего не подходит.',
   'No posts of @{handle} yet: press 👀, the profile opens on x.com and its badge reads the posts.': 'У @{handle} пока нет постов: нажми 👀, профиль откроется на x.com, и значок там прочитает посты.',

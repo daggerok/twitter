@@ -2,7 +2,7 @@
 /// <reference types="node" />
 import { describe, expect, test } from 'bun:test';
 import { samplePost } from '../shared/post.test';
-import { applyTable, columnText, EMPTY_TABLE, formatCount, hasFilters, linkify, matchFilter, postsFromJson, toCsv, TYPE_KINDS, youtubeId } from './filters';
+import { applyTable, listAll, listState, MEDIA_KINDS, columnText, EMPTY_TABLE, formatCount, hasFilters, linkify, matchFilter, postsFromJson, toCsv, TYPE_KINDS, youtubeId } from './filters';
 
 const fmt = (iso: string) => iso.slice(0, 16).replace('T', ', ');
 const posts = [
@@ -120,5 +120,23 @@ describe('csv, json import, linkify', () => {
     expect(formatCount(999)).toBe('999');
     expect(formatCount(1500)).toBe('1.5K');
     expect(formatCount(2_300_000)).toBe('2.3M');
+  });
+});
+
+describe('All and None of the dropdown lists', () => {
+  const stateOf = (kinds: { key: string }[], ticked: string[]) => listState(kinds, ticked);
+  test('All from empty ticks the positives only, so the list keeps posts', () => {
+    expect(listAll(TYPE_KINDS)).toEqual(['post', 'reply', 'repost', 'quote', 'pinned']);
+    expect(listAll(MEDIA_KINDS)).toEqual(['photo', 'video', 'gif', 'media']);
+    expect(stateOf(TYPE_KINDS, [])).toEqual({ allDisabled: false, noneDisabled: true });
+    expect(applyTable(posts, { ...EMPTY_TABLE, types: listAll(TYPE_KINDS) as never }, fmt).length).toBe(3);
+  });
+  test('a mix with a twin ticked: both buttons are on', () => {
+    expect(stateOf(TYPE_KINDS, ['post', '!reply'])).toEqual({ allDisabled: false, noneDisabled: false });
+    expect(stateOf(MEDIA_KINDS, [...listAll(MEDIA_KINDS), '!gif']).allDisabled).toBe(false);
+  });
+  test('the All state disables All, not None; None from a mix is the empty list', () => {
+    expect(stateOf(MEDIA_KINDS, listAll(MEDIA_KINDS))).toEqual({ allDisabled: true, noneDisabled: false });
+    expect(stateOf(MEDIA_KINDS, [])).toEqual({ allDisabled: false, noneDisabled: true });
   });
 });
