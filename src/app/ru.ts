@@ -35,9 +35,9 @@ export const RU: Record<string, string> = {
   'Language: English (click for Russian)': 'Язык: русский (нажми для английского)',
   // the titles of the theme button come from src/theme.ts themeTitle (English there, keys here)
   'Light theme. Click: dark theme': 'Светлая тема. Нажми: тёмная',
-  'Dark theme. Click: automatic theme (dark from 19:00 to 07:00 by your clock, light by day)': 'Тёмная тема. Нажми: автоматическая (тёмная с 19:00 до 07:00 по твоим часам, днём светлая)',
-  'Automatic theme, now night: dark. Click: light theme': 'Автоматическая тема, сейчас ночь: тёмная. Нажми: светлая',
-  'Automatic theme, now day: light. Click: light theme': 'Автоматическая тема, сейчас день: светлая. Нажми: светлая',
+  'Dark theme. Click: system theme': 'Тёмная тема. Нажми: как в системе',
+  'System theme, now dark. Click: light theme': 'Тема как в системе, сейчас тёмная. Нажми: светлая',
+  'System theme, now light. Click: light theme': 'Тема как в системе, сейчас светлая. Нажми: светлая',
 
   // hints and cards
   Dismiss: 'Скрыть',
@@ -128,7 +128,7 @@ export const RU: Record<string, string> = {
   'A JSON file downloaded from the badge on x.com: its posts go into the tab of their account': 'JSON-файл, скачанный со значка на x.com: его посты идут во вкладку своего аккаунта',
   'The posts of the filtered feed as a file': 'Посты отфильтрованной ленты файлом',
   'User preferences': 'Настройки пользователя',
-  'The language of the app': 'Язык приложения',
+  'The theme and the language of the app. The theme button moves Light, Dark, Auto; an A on its icon means Auto: the page follows the theme of your system at once': 'Тема и язык приложения. Кнопка темы переключает по кругу: светлая, тёмная, Авто; буква A на значке значит Авто: страница берёт тему твоей системы и меняется вместе с ней сразу',
   'Needs the script: install it under Get started.': 'Нужен скрипт: установи его в разделе «Начало работы».',
   'Press 👁 to show and edit': 'Нажми 👁, чтобы показать и изменить',
   Reset: 'Сброс',
