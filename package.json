@@ -8,7 +8,7 @@
     "build-github-pages": "npm run build -- --public-url=/twitter/",
     "serve": "parcel --no-cache --no-source-maps --dist-dir ./dist",
     "prebuild": "npm run clean",
-    "build": "parcel build --no-cache --no-source-maps --dist-dir ./dist",
+    "build": "APP_VERSION=$npm_package_version parcel build --no-cache --no-source-maps --dist-dir ./dist",
     "postbuild": "npm run userscript",
     "userscript": "bun scripts/build-userscript.ts",
     "start": "pm2 start 'npm run serve' --name app",

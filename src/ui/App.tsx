@@ -32,6 +32,7 @@ import { PANEL_LOG_KEY, PANEL_SETUP_KEY } from '../app/reset';
 import { autoOpen, laterThisSession, saidLater, setupDone, setupState, showRocket, type SetupState } from '../app/setup';
 import { CURRENT_KEY, FILTERS_KEY, lsGet, lsJson, lsSet, SCALE_KEY, THEME_KEY } from '../app/storage';
 import { PAGE_SIZE, scaleFrom, sliderToScale, tableFrom } from '../app/view';
+import { APP_VERSION } from '../app/version';
 import { ackBatches, askRead, connectBridge, sendMeta, stopWatch, type Batch, type Run, type Status } from '../bridge';
 import { applyTable, postsFromJson, toCsv, type TableState } from '../filters';
 import { fetchEmail, GoogleSession } from '../gis';
@@ -42,6 +43,7 @@ import { Lightbox, type LightboxItem } from './Lightbox';
 import { LogConsole, type LogLine } from './LogConsole';
 import { Notices } from './Notices';
 import { Rich } from './Rich';
+import { ScriptUpdateBubble } from './ScriptUpdateBubble';
 import { SettingsPanel, SettingsResets } from './SettingsPanel';
 import { SlidePanel } from './SlidePanel';
 import { Toolbar } from './Toolbar';
@@ -491,15 +493,19 @@ export function App() {
   return (
     <div className="h-dvh flex flex-col">
       {/* toolbar, the youtube one: field, settings, status dots, update, full refresh, cloud, attach, export, theme */}
-      <div className="sticky top-0 z-50 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md">
+      <div className="sticky top-0 z-50 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md" data-notices-box>
         {/* the 🔔 popups lie over the right end of the toolbar (src/ui/Notices.tsx) */}
         <Notices list={notices} onClose={closeNotice} />
         <div className="px-4">
-          <Toolbar
-            current={current} setCurrent={setCurrent} load={load} rocket={showRocket(settled, setup)} onRocket={openSetup} showSettings={showSettings} onSettings={toggleSettings} showLog={showLog} setShowLog={setShowLog} log={log}
-            scriptVersion={scriptVersion} connected={connected} email={email} sid={sid} fieldHandle={fieldHandle} openX={openX} endWatch={endWatch} watching={!!fieldHandle && sameHandle(watched, fieldHandle)} refresh={refresh} cfg={cfg} isBusy={isBusy} connect={connect} disconnect={disconnect}
-            exportCsv={exportCsv} exportJson={exportJson} feed={feed} theme={theme}
-          />
+          <div className="relative">
+            <Toolbar
+              current={current} setCurrent={setCurrent} load={load} rocket={showRocket(settled, setup)} onRocket={openSetup} showSettings={showSettings} onSettings={toggleSettings} showLog={showLog} setShowLog={setShowLog} log={log}
+              scriptVersion={scriptVersion} connected={connected} email={email} sid={sid} fieldHandle={fieldHandle} openX={openX} endWatch={endWatch} watching={!!fieldHandle && sameHandle(watched, fieldHandle)} refresh={refresh} cfg={cfg} isBusy={isBusy} connect={connect} disconnect={disconnect}
+              exportCsv={exportCsv} exportJson={exportJson} feed={feed} theme={theme}
+            />
+            {/* a newer script: a message under 👀 that stays until it is installed (ui/ScriptUpdateBubble.tsx) */}
+            <ScriptUpdateBubble installed={userscript || null} served={APP_VERSION} />
+          </div>
 
           {/* log console, slides open */}
           <LogConsole showLog={showLog} log={log} setLog={setLog} runStatus={runStatus} outboxCount={outboxCount} canStore={canStore} handle={handle} fromSheet={fromSheet} posts={posts} lastRun={lastRun} />
