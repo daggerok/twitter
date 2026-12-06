@@ -28,6 +28,13 @@ export const EMPTY_TABLE: TableState = { filters: { datetime: '', type: '', medi
 const hasKind = (p: Post, kind: string): boolean => (kind === 'media' ? p.media.length > 0 : p.media.some((m) => m.type === kind));
 const hasType = (p: Post, kind: string): boolean => (kind === 'pinned' ? p.is_pinned : p.type === kind);
 
+/** The All and None buttons of a dropdown: All ticks every positive option and no `!` twin (a value with its negation matches nothing), None ticks nothing. */
+export function listAll(options: { key: string }[]): string[] { return options.map((o) => o.key).filter((k) => !k.startsWith('!')); }
+export function listState(options: { key: string }[], ticked: string[]): { allDisabled: boolean; noneDisabled: boolean } {
+  const all = listAll(options);
+  return { allDisabled: ticked.length === all.length && all.every((k) => ticked.includes(k)), noneDisabled: ticked.length === 0 };
+}
+
 /** Ticked kinds against a post: positives are OR-ed, `!` negatives are AND-ed, nothing ticked matches. */
 function matchKinds(kinds: string[], has: (kind: string) => boolean): boolean {
   if (!kinds.length) return true;
