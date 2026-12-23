@@ -15,12 +15,18 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* A tooltip shows the ? cursor (owner 2026-12-22). One rule for every tooltip, never a class on each use: a native `title`, `data-tip` of the
-   app's own tooltip, an SVG mark with a <title>. A clickable control keeps the pointer, its click comes first. In the base layer: a cursor rule
+   app's own tooltip, an SVG mark with a <title>. A clickable control without a tooltip keeps the pointer. In the base layer: a cursor rule
    or utility on an element still wins */
 @layer base {
   :where(button:not(:disabled), [role=button], a[href], select, summary) { cursor: pointer; }
   :where([title]:not([title=""]), [data-tip]:not([data-tip=""]), svg *:has(> title)):where(:not(a, button, input, select, textarea, label, summary, [role=button], [role=option], [role^=menuitem], .cursor-pointer, a *, button *, label *, summary *, [role=button] *, [role=option] *, [role^=menuitem] *, .cursor-pointer *)) { cursor: help; }
 }
+/* owner 2026-12-23: an enabled button or link that shows a tooltip has the ? too; without one it keeps the pointer, switched off or a drag
+   handle it keeps its own. Its tooltip: its own `title` or data-tip, a data-tip host around it (a table head), one inside it. Out of the layers,
+   so it wins over cursor-pointer */
+:where(button, a[href], [role=button], summary):where(:not(:disabled, [aria-disabled=true], .cursor-grab)):is([title]:not([title=""]), [data-tip]:not([data-tip=""])),
+[data-tip]:not([data-tip=""]) :where(button, a[href], [role=button], summary):where(:not(:disabled, [aria-disabled=true], .cursor-grab)),
+:where(button, a[href], [role=button], summary):where(:not(:disabled, [aria-disabled=true], .cursor-grab)) :is([title]:not([title=""]), [data-tip]:not([data-tip=""]), svg:has(> title), svg *:has(> title)):where(:not(:disabled, .cursor-grab)) { cursor: help; }
 /* the app's own hover tooltips drawn by JS */
 @layer base {
   .media-badge { cursor: help; }
