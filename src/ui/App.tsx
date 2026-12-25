@@ -462,7 +462,7 @@ export function App() {
     }
   }, [canStore, storePosts, publish, say]);
 
-  /** The crossed eye: hide a post from the feed (or bring it back); its row is `hidden` cell is written, the rest untouched. */
+  /** The crossed eye: hide a post from the feed (or bring it back); only its `hidden` cell is written, the rest untouched. */
   const toggleHidden = useCallback(async (post: Post) => {
     const next = { ...post, hidden: !post.hidden };
     const list = posts.map((p) => (p.id === post.id ? next : p));

@@ -17,4 +17,4 @@ export const configFrom = (raw: unknown): Config => {
 };
 
 export const loadConfig = (): Config => configFrom(lsJson<unknown>(CONFIG_KEY, {}));
-export const saveConfig = (cfg: Config): void => lsSet(CONFIG_KEY, JSON.stringify(cfg));
+export const saveConfig = (cfg: Config): void => { lsSet(CONFIG_KEY, JSON.stringify(cfg)); };
