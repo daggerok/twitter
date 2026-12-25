@@ -28,7 +28,7 @@ import { quietPointerFocus } from '../app/focus';
 import { errorText, fmtDate } from '../app/format';
 import { locale, t } from '../app/i18n';
 import { cachePosts, cleanHandle, exportName, isHandle, loadCachedPosts } from '../app/posts';
-import { dropHidden, flushPending, keepHidden, keepPosts, pendingHandles, pendingOf, withPending } from '../app/pending';
+import { dropHidden, flushPending, keepHidden, keepPosts, pendingHandles, pendingOf, withPending, type Pending } from '../app/pending';
 import { PANEL_LOG_KEY, PANEL_SETUP_KEY } from '../app/reset';
 import { autoOpen, laterThisSession, saidLater, setupDone, setupState, showRocket, type SetupState } from '../app/setup';
 import { CURRENT_KEY, FILTERS_KEY, lsGet, lsJson, lsSet, SCALE_KEY } from '../app/storage';
@@ -66,7 +66,8 @@ export function App() {
   const [expandSetup, setExpandSetup] = useState(0); // 🚀: open ⚙️ with Get started unfolded
   const [current, setCurrent] = useState(() => lsGet(CURRENT_KEY) || '');
   const [handle, setHandle] = useState(() => cleanHandle(lsGet(CURRENT_KEY) || ''));
-  const [posts, setPosts] = useState<Post[]>(() => loadCachedPosts(cleanHandle(lsGet(CURRENT_KEY) || '')));
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [readingCopy, setReadingCopy] = useState(!!handle); // the local copy is on its way (showCopy)
   const [fromSheet, setFromSheet] = useState(false);
   const [table, setTable] = useState<TableState>(() => tableFrom(lsJson<Partial<TableState>>(FILTERS_KEY, {})));
   const [shown, setShown] = useState(PAGE_SIZE);
@@ -96,6 +97,10 @@ export function App() {
   const lane = useRef<Promise<void>>(Promise.resolve()); // the last sheet operation asked for (withSheet)
   const fileInput = useRef<HTMLInputElement>(null);
   const sentinel = useRef<HTMLTableRowElement>(null);
+
+  const postsRef = useRef<Post[]>([]);                  // the posts on screen, for what runs after an await
+  const copyRead = useRef<Promise<void> | null>(null);  // the read of the local copy under way, null once posts are shown
+  const marks = useRef(0);                              // counts the 🙈 clicks (publish)
 
   const say = useCallback((msg: string) => {
     setLog((l) => [{ ts: new Date().toLocaleTimeString(locale()), msg }, ...l].slice(0, 200));
@@ -192,14 +197,44 @@ export function App() {
     }
   }, [say]);
 
-  /** Posts of an account after a read or a write: with what still waits for the sheet (src/app/pending.ts), cached, shown when it is the current one, newest id to the userscript. */
-  const publish = useCallback((h: string, own: Post[], sheet: boolean) => {
-    const list = own.filter((p) => sameHandle(p.handle, h)); // rows of another author (a leak of older userscripts) stay out of the feed
-    const all = withPending(list, pendingOf(h));
-    cachePosts(h, all);
-    sendMeta(h, newestIds(list), list.length);
-    if (sameHandle(h, handleRef.current)) { setPosts(all); setFromSheet(sheet); }
+  /** Puts posts on screen; a local copy still being read is older than them and is dropped. */
+  const show = useCallback((list: Post[]) => {
+    copyRead.current = null;
+    postsRef.current = list;
+    setPosts(list);
+    setReadingCopy(false);
   }, []);
+  /** The local copy of an account on screen, unless something newer is shown before it is read. */
+  const showCopy = useCallback((h: string) => {
+    show([]);
+    if (!h) return;
+    const mine: Promise<void> = loadCachedPosts(h).then(
+      (list) => { if (copyRead.current === mine) show(list); },
+      (e) => {
+        if (copyRead.current !== mine) return;
+        show([]);
+        setError(t('This browser could not read its copy of the posts of @{handle}: {error}', { handle: h, error: errorText(e) }));
+      },
+    );
+    copyRead.current = mine;
+    setReadingCopy(true);
+  }, [show]);
+  useEffect(() => { showCopy(handleRef.current); }, [showCopy]);
+  const keepCopy = useCallback(async (h: string, list: Post[]) => {
+    if (!await cachePosts(h, list)) setError(t('This browser could not save its copy of the posts of @{handle}: after a reload older posts may show here', { handle: h }));
+  }, []);
+
+  /** Posts of an account after a read or a write: with what still waits for the sheet (src/app/pending.ts), cached, shown when it is the current one, newest id to the userscript. */
+  const publish = useCallback(async (h: string, own: Post[], sheet: boolean) => {
+    const list = own.filter((p) => sameHandle(p.handle, h)); // rows of another author (a leak of older userscripts) stay out of the feed
+    sendMeta(h, newestIds(list), list.length);
+    let seen = 0;
+    let waiting: Pending | null = null;
+    do { seen = marks.current; waiting = await pendingOf(h); } while (seen !== marks.current); // 🙈 clicked meanwhile: read again
+    const all = withPending(list, waiting);
+    if (sameHandle(h, handleRef.current)) { show(all); setFromSheet(sheet); }
+    await keepCopy(h, all);
+  }, [show, keepCopy]);
 
   /** The handle in the toolbar field; an invalid one shows an error and gives null. */
   const readField = useCallback((): string | null => {
@@ -208,11 +243,11 @@ export function App() {
     if (!sameHandle(h, handleRef.current)) {
       handleRef.current = h;
       setHandle(h);
-      setPosts(loadCachedPosts(h));
+      showCopy(h);
       setFromSheet(false);
     }
     return h;
-  }, [current]);
+  }, [current, showCopy]);
 
   const loadFromSheet = useCallback(async (h: string, quiet = false): Promise<Post[] | null> => {
     const list = await withSheet(t('Loading @{handle}', { handle: h }), async (token, id) => {
@@ -220,7 +255,7 @@ export function App() {
       return readPosts(token, id, tab);
     });
     if (list) {
-      publish(h, list, true);
+      await publish(h, list, true);
       if (!quiet) say(`☁️ ${t('Loaded {n} posts of @{handle} from tab {tab}', { n: list.length, handle: h, tab: tabOf(h) })}`);
     }
     return list;
@@ -236,7 +271,7 @@ export function App() {
       return merged;
     });
     if (!r) return false;
-    publish(h, r.posts, true);
+    await publish(h, r.posts, true);
     say(`☁️ ${t('@{handle}: {inserted} new, {updated} updated, {total} in tab {tab}', { handle: h, inserted: r.inserted, updated: r.updated, total: r.posts.length, tab: tabOf(h) })}`);
     return true;
   }, [withSheet, publish, say]);
@@ -260,7 +295,10 @@ export function App() {
     const h = readField();
     if (!h) return null;
     if (connected && sid) { await storePending(h); await loadFromSheet(h); }
-    else say(`💾 ${t('@{handle}: {n} posts from the local copy (connect Google for the sheet)', { handle: h, n: loadCachedPosts(h).length })}`);
+    else {
+      await copyRead.current;
+      say(`💾 ${t('@{handle}: {n} posts from the local copy (connect Google for the sheet)', { handle: h, n: postsRef.current.length })}`);
+    }
     return h;
   }, [readField, connected, sid, storePending, loadFromSheet, say]);
 
@@ -389,7 +427,7 @@ export function App() {
   useEffect(() => {
     if (!connected || !sid) return;
     void (async () => {
-      const waiting = pendingHandles();
+      const waiting = await pendingHandles();
       for (let i = 0; i < waiting.length; i += 1) if (!await storePending(waiting[i])) break;
       if (handleRef.current && !fromSheet) await loadFromSheet(handleRef.current, true);
     })();
@@ -404,14 +442,16 @@ export function App() {
     stopWatch();
     say(`👀 ${t('Watch is off: the x.com tab stops checking for new posts')}`);
   }, [say]);
-  const openX = useCallback(() => {
+  const openX = useCallback(async () => {
     const h = readField();
     if (!h) return;
-    const list = sameHandle(h, handleRef.current) ? posts : loadCachedPosts(h);
-    sendMeta(h, newestIds(list), list.length);
     say(`👀 ${t('@{handle} opens on x.com: the badge there reads the new posts and keeps watching', { handle: h })}`);
-    window.open(`https://x.com/${h}#xsync=watch`, X_WINDOW);
-  }, [readField, posts, say]);
+    window.open(`https://x.com/${h}#xsync=watch`, X_WINDOW); // before any await: a browser may block a window opened after the click
+    if (copyRead.current) await copyRead.current; // milliseconds, x.com takes longer to load
+    if (!sameHandle(h, handleRef.current)) return; // another account was typed meanwhile
+    const list = postsRef.current;
+    sendMeta(h, newestIds(list), list.length);
+  }, [readField, say]);
 
   const createSheet = useCallback(async () => {
     try {
@@ -447,29 +487,29 @@ export function App() {
       for (let i = 0; i < entries.length; i += 1) {
         const [h, items] = entries[i];
         if (canStore && await storePosts(h, items)) continue;
-        const kept = keepPosts(h, items);
-        const merged = mergePosts(loadCachedPosts(h), items);
-        publish(h, merged.posts, false);
+        const kept = await keepPosts(h, items);
+        const merged = mergePosts(await loadCachedPosts(h).catch(() => []), items);
+        await publish(h, merged.posts, false);
         if (!kept) setError(t('This browser has no room to keep the import of @{handle}: connect Google, then import the file again', { handle: h }));
         else if (!canStore) {
           say(`💾 ${t('@{handle}: {inserted} new kept locally (connect Google to store them)', { handle: h, inserted: merged.inserted })}`);
         }
       }
       const first = entries[0][0];
-      if (!handleRef.current) { setCurrent(`https://x.com/${first}`); handleRef.current = first; setHandle(first); setPosts(loadCachedPosts(first)); }
+      if (!handleRef.current) { setCurrent(`https://x.com/${first}`); handleRef.current = first; setHandle(first); showCopy(first); }
     } catch (e) {
       setError(t('Import: {error}', { error: errorText(e) }));
     }
-  }, [canStore, storePosts, publish, say]);
+  }, [canStore, storePosts, publish, showCopy, say]);
 
   /** The crossed eye: hide a post from the feed (or bring it back); only its `hidden` cell is written, the rest untouched. */
   const toggleHidden = useCallback(async (post: Post) => {
     const next = { ...post, hidden: !post.hidden };
-    const list = posts.map((p) => (p.id === post.id ? next : p));
-    setPosts(list);
+    const list = postsRef.current.map((p) => (p.id === post.id ? next : p));
+    show(list);
     const h = handleRef.current;
-    cachePosts(h, list);
-    const kept = keepHidden(h, post.id, next.hidden); // until the sheet has it
+    marks.current += 1;
+    const [kept] = await Promise.all([keepHidden(h, post.id, next.hidden), keepCopy(h, list)]); // the mark waits until the sheet has it
     if (!connected || !sid) {
       if (!kept) { setError(t('This browser has no room to keep the mark: connect Google first')); return; }
       say(next.hidden ? t('🙈 Hidden locally: connect Google to keep it in the sheet') : t('👁 Visible again locally: connect Google to keep it in the sheet'));
@@ -477,9 +517,9 @@ export function App() {
     }
     const ok = await withSheet(next.hidden ? t('Hiding post {id}', { id: post.id }) : t('Showing post {id}', { id: post.id }), async (token, id) => { await writePostHidden(token, id, await ensureTab(token, id, tabOf(h)), next); return true; });
     if (!ok) return;
-    dropHidden(h, { [post.id]: next.hidden });
+    await dropHidden(h, { [post.id]: next.hidden });
     say(next.hidden ? t('🙈 Hidden: {url}', { url: post.url }) : t('👁 Visible again: {url}', { url: post.url }));
-  }, [posts, connected, sid, withSheet, say]);
+  }, [show, keepCopy, connected, sid, withSheet, say]);
 
   // ---- feed (the table, its column filters and sorting: ./Feed.tsx) ----
   const feed = useMemo(() => applyTable(posts, table, fmtDate), [posts, table]);
@@ -502,7 +542,7 @@ export function App() {
 
   // ---- setup: 🚀 Get started and ⚙️ Settings (the fidelity-accounts navbar) ----
   const userscript = scriptVersion || stamp; // its hello, or the mark it leaves on <html> when its messages do not arrive
-  const setup: SetupState = setupState({ clientId: cfg.clientId, connected, spreadsheetId: sid, script: userscript, handle, posts: posts.length });
+  const setup: SetupState = setupState({ clientId: cfg.clientId, connected, spreadsheetId: sid, script: userscript, handle, posts: readingCopy ? 1 : posts.length }); // a copy still being read counts as posts: no step flashes on load
   const done = setupDone(setup);
   const setupRef = useRef(setup);
   setupRef.current = setup;
@@ -586,7 +626,7 @@ export function App() {
 
         {/* feed of the current account */}
         <Feed
-          feed={feed} posts={posts} busy={busy} shown={shown} table={table} setTable={setTable} scale={scale} scaleSlider={scaleSlider} setScaleSlider={setScaleSlider}
+          feed={feed} posts={posts} reading={readingCopy} busy={busy} shown={shown} table={table} setTable={setTable} scale={scale} scaleSlider={scaleSlider} setScaleSlider={setScaleSlider}
           visible={visible} handle={handle} sentinel={sentinel} sentinelAt={sentinelAt} setLightbox={setLightbox} toggleHidden={toggleHidden}
         />
       </div>
