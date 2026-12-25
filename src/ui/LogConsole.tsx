@@ -5,6 +5,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { Post } from '../../shared/post';
 import { fmtDate } from '../app/format';
 import { locale, t } from '../app/i18n';
+import { watchScrollFade } from '../app/scroll-fade';
 import type { Run, Status } from '../bridge';
 import { tabOf } from '../sheets';
 
@@ -33,7 +34,7 @@ export function LogConsole({ showLog, log, setLog, runStatus, outboxCount, canSt
               <button className="btn sm" onClick={() => setLog([])}>{t('Clear')}</button>
             </div>
             {log.length ? (
-              <div className="max-h-44 overflow-auto themed-scroll p-1">
+              <div ref={watchScrollFade} className="max-h-44 overflow-auto themed-scroll p-1">
                 <table className="w-full font-mono text-[11px]">
                   <tbody className="divide-y divide-slate-200/60 dark:divide-slate-700/40">
                     {log.map((l, i) => (

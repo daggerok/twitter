@@ -2,6 +2,7 @@
 // ---- Post card ------------------------------------------------------------------------------------
 import * as React from 'react';
 import { useMemo, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import type { Post } from '../../shared/post';
 import { locale, t } from '../app/i18n';
 import { formatCount, linkify, youtubeLinks } from '../filters';
@@ -59,10 +60,11 @@ export function PostRow({ post: p, scale, onOpenMedia, onToggleHidden, sentinel 
             {yt.length > 0 && <button type="button" onClick={() => onOpenMedia(items, firstOf('youtube'))} data-open-media="youtube" title={yt.length > 1 ? t('YouTube videos ({count}): click to play', { count: yt.length }) : t('YouTube video: click to play')}><YouTubeLogo />{yt.length > 1 ? ` ×${yt.length}` : ''}</button>}
           </span>
         ) : <span className="text-slate-300 dark:text-slate-600" style={{ fontSize: small }}>—</span>}
-        {preview.at && p.media.length > 0 && (
+        {/* drawn into <body>: a mask of the scrolling table (scroll-fade.ts) cuts even a fixed box inside it */}
+        {preview.at && p.media.length > 0 && createPortal(
           <div className="media-preview fixed z-[2147483000] card p-2 shadow-2xl" style={{ left: Math.min(preview.at.x + 16, window.innerWidth - 380), top: Math.min(preview.at.y + 16, window.innerHeight - 300), width: 360, maxWidth: 'calc(100vw - 32px)' }} onMouseLeave={preview.leave}>
             <MediaInline media={p.media} scale={Math.min(scale, 1)} className="" />
-          </div>
+          </div>, document.body,
         )}
       </td>
       <td className="px-4 align-top" style={{ paddingTop: py, paddingBottom: py }}>
