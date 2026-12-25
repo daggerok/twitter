@@ -6,45 +6,65 @@
 // tab the owner deleted by hand. Written to the sheet on connect and on ↻ (flushPending), then forgotten.
 // =========================================================================
 import { mergePosts, type Post } from '../../shared/post';
-import { lsJson, lsSet, PENDING_KEY } from './storage';
+import { db } from './db';
+import { lsJson, lsRemove, OLD_PENDING_KEY } from './storage';
 
 export type Pending = { handle: string; posts: Post[]; hidden: Record<string, boolean> };
-type Store = Record<string, Pending>; // by lowercase handle
 
-const read = (): Store => {
-  const v = lsJson<unknown>(PENDING_KEY, {});
-  return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Store) : {};
+const edited = (handle: string, edit: (p: Pending) => Pending) => (old: Pending | undefined): Pending | undefined => {
+  const next = edit(old || { handle, posts: [], hidden: {} });
+  return next.posts.length || Object.keys(next.hidden).length ? next : undefined;
 };
 
-function change(handle: string, edit: (p: Pending) => Pending): boolean {
-  const all = read();
-  const key = handle.toLowerCase();
-  const next = edit(all[key] || { handle, posts: [], hidden: {} });
-  if (next.posts.length || Object.keys(next.hidden).length) all[key] = next;
-  else delete all[key];
-  return lsSet(PENDING_KEY, JSON.stringify(all));
+/** What an older version left waiting in localStorage goes to IndexedDB, under what waits there already; the key is
+ * removed only once everything is committed. Rejects when the browser does not take it: it then waits where it is. */
+async function moveOldPending(): Promise<void> {
+  const old = lsJson<unknown>(OLD_PENDING_KEY, null);
+  const waiting = typeof old === 'object' && old !== null && !Array.isArray(old) ? Object.values(old as Record<string, Pending>) : [];
+  for (let i = 0; i < waiting.length; i += 1) {
+    const { handle, posts, hidden } = waiting[i];
+    await db().change<Pending>('pending', handle.toLowerCase(), edited(handle, (p) => ({ ...p, posts: mergePosts(posts, p.posts).posts, hidden: { ...hidden, ...p.hidden } })));
+  }
+  lsRemove(OLD_PENDING_KEY);
+}
+let moving: Promise<void> | null = null; // one move at a time: a second one could bring back what was just written to the sheet
+const moved = (): Promise<void> => {
+  moving = moving || moveOldPending().finally(() => { moving = null; });
+  return moving;
+};
+
+/** False when the browser did not take it. */
+async function change(handle: string, edit: (p: Pending) => Pending): Promise<boolean> {
+  try {
+    await moved();
+    await db().change<Pending>('pending', handle.toLowerCase(), edited(handle, edit));
+    return true;
+  } catch { return false; }
 }
 
-export const pendingOf = (handle: string): Pending | null => read()[handle.toLowerCase()] || null;
-export const pendingHandles = (): string[] => Object.values(read()).map((p) => p.handle);
+export async function pendingOf(handle: string): Promise<Pending | null> {
+  try { await moved(); return await db().get<Pending>('pending', handle.toLowerCase()) || null; } catch { return null; }
+}
+export async function pendingHandles(): Promise<string[]> {
+  try { await moved(); return (await db().all<Pending>('pending')).map((p) => p.handle); } catch { return []; }
+}
 
 /** Imported posts that wait for the sheet; false when the browser has no room for them. */
-export const keepPosts = (handle: string, posts: Post[]): boolean =>
+export const keepPosts = (handle: string, posts: Post[]): Promise<boolean> =>
   change(handle, (p) => ({ ...p, posts: mergePosts(p.posts, posts).posts }));
 
 /** A 🙈 mark (or its removal) that waits for the sheet; false when the browser has no room for it. */
-export const keepHidden = (handle: string, id: string, hidden: boolean): boolean =>
+export const keepHidden = (handle: string, id: string, hidden: boolean): Promise<boolean> =>
   change(handle, (p) => ({ ...p, hidden: { ...p.hidden, [id]: hidden } }));
 
-export const dropPosts = (handle: string, stored: Post[]): void => {
+export const dropPosts = (handle: string, stored: Post[]): Promise<boolean> => {
   const ids = new Set(stored.map((p) => p.id));
-  change(handle, (p) => ({ ...p, posts: p.posts.filter((x) => !ids.has(x.id)) }));
+  return change(handle, (p) => ({ ...p, posts: p.posts.filter((x) => !ids.has(x.id)) }));
 };
 
 /** Marks that are in the sheet now; one changed again meanwhile keeps waiting. */
-export const dropHidden = (handle: string, stored: Record<string, boolean>): void => {
+export const dropHidden = (handle: string, stored: Record<string, boolean>): Promise<boolean> =>
   change(handle, (p) => ({ ...p, hidden: Object.fromEntries(Object.entries(p.hidden).filter(([id, v]) => stored[id] !== v)) }));
-};
 
 /** The rows of the tab as the owner should see them: with what still waits for the sheet. */
 export function withPending(rows: Post[], pending: Pending | null): Post[] {
@@ -60,15 +80,15 @@ export type PendingWriter = {
 
 /** Posts first, then the marks (one may be on a post just stored); what fails stays for the next time. True when nothing waits. */
 export async function flushPending(handle: string, to: PendingWriter): Promise<boolean> {
-  const p = pendingOf(handle);
+  const p = await pendingOf(handle);
   if (!p) return true;
   if (p.posts.length) {
     if (!await to.store(p.handle, p.posts)) return false;
-    dropPosts(handle, p.posts);
+    await dropPosts(handle, p.posts);
   }
   if (Object.keys(p.hidden).length) {
     if (!await to.hide(p.handle, p.hidden)) return false;
-    dropHidden(handle, p.hidden);
+    await dropHidden(handle, p.hidden);
   }
   return true;
 }

@@ -79,6 +79,8 @@ export const RU: Record<string, string> = {
   'Import: {error}': 'Импорт: {error}',
   'This browser has no room to keep the import of @{handle}: connect Google, then import the file again': 'В браузере нет места, чтобы сохранить импорт @{handle}: подключи Google и импортируй файл ещё раз',
   'This browser has no room to keep the mark: connect Google first': 'В браузере нет места, чтобы сохранить отметку: сначала подключи Google',
+  'This browser could not read its copy of the posts of @{handle}: {error}': 'Браузер не смог прочитать свою копию постов @{handle}: {error}',
+  'This browser could not save its copy of the posts of @{handle}: after a reload older posts may show here': 'Браузер не смог сохранить свою копию постов @{handle}: после перезагрузки здесь могут быть старые посты',
   'Storing {n} 🙈 marks of @{handle}': 'Записываю отметки 🙈 для @{handle}: {n}',
   '@{handle}: {n} marks set before are in the sheet now': '@{handle}: отметки, поставленные раньше, теперь в таблице: {n}',
   '🙈 Hidden locally: connect Google to keep it in the sheet': '🙈 Скрыт локально: подключи Google, чтобы сохранить это в таблице',
