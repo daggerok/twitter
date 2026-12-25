@@ -1,119 +1,294 @@
-# X Feed Sheets (daggerok/twitter)
+# X Feed Sheets
 
-Follow X (Twitter) accounts into your own Google Sheet and read them in a viewer on GitHub Pages. A Tampermonkey userscript collects the posts of a profile while it scrolls in your logged-in browser; the viewer stores them in Google Sheets (one tab per account) and shows them with filters, search and export. No X API, no server, no secrets in code, $0
+The posts of X (Twitter) profiles you follow, kept in your own Google Sheet and read as a table with filters, in English and Russian. A Tampermonkey script reads a profile on x.com in your own logged-in browser, the viewer on GitHub Pages shows the rows. No X API, no server, no secrets in code, $0. Live at https://daggerok.github.io/twitter/
 
-Live: https://daggerok.github.io/twitter/
+<a id="toc"></a>
 
-Userscript: https://daggerok.github.io/twitter/x-sync.user.js
+- [Contents](#english)
+  - [How to use](#how-to-use)
+  - [Features](#features)
+  - [Troubleshooting](#troubleshooting)
+  - [Getting started](#getting-started)
+  - [Sheet columns](#sheet-columns)
+  - [License](#license)
+- [Оглавление](#russian)
+  - [Как пользоваться](#kak-polzovatsya)
+  - [Возможности](#vozmozhnosti)
+  - [Если что-то не работает](#ne-rabotaet)
+  - [Запуск для разработки](#zapusk)
+  - [Столбцы таблицы](#stolbtsy-tablitsy)
+  - [Лицензия](#licenziya)
 
-The first version (a DOM scraper with copy and paste into a dashboard) is kept on the branch `backup/v1-2026-08-16` and the tag `v1-backup`
+---
 
-## Update a profile
+<a id="english"></a>
 
-1. Type the profile link or @handle in the viewer's field and press 👀 once: the profile opens on x.com in one tab (pressed again, the same tab), its badge reads the new posts into your sheet and keeps watching
-2. Later press ↻ in the viewer: it reloads the posts from the sheet and asks that x.com tab to read the new ones (at most once in 10 minutes per profile; the Debug Console says when the next read is possible, or that no x.com tab shows the profile and 👀 opens one). Or leave Watch on in the badge: it rereads the profile every N minutes by itself
-3. To read a profile again from the top, delete its tab `X-<handle>` in the spreadsheet (or use the Tampermonkey menu command "read everything again") and press 👀
+<a id="how-to-use"></a>
+## How to use
 
-## How it works, in plain words
+1. Open https://daggerok.github.io/twitter/ - 🚀 Get started shows the steps that are still open and ticks each one by itself:
+   - Google OAuth Client ID: at https://console.cloud.google.com/ enable the Google Sheets API, set the OAuth consent screen to External with your email under Test users, create an OAuth client ID of type Web application with the authorized JavaScript origin `https://daggerok.github.io` and paste it
+   - Connect Google: pick your account once; if Google says the app is not verified, press Advanced, then Go to, and allow the Sheets access
+   - Google Sheet: press Create a spreadsheet, or paste the link of your own
+   - Script: install Tampermonkey, in Chrome 138+ turn on Allow User Scripts in its extension details, give it access to both `x.com` and `daggerok.github.io`, press Install the script and reload the page
+2. Log in to x.com in the same browser
+3. Type a profile link or @handle in the field on top and press 👀: the profile opens on x.com, the 𝕏 sync badge in its corner scrolls it and writes the posts into your sheet, the viewer shows them
+4. Keep the x.com tab on screen while it reads: a hidden tab pauses
+5. Later press ↻ in the viewer to get the new posts, or leave Watch on and the x.com tab checks by itself
+6. For another profile type its link and press 👀 again, every profile has its own tab in the sheet
+7. On another computer install the script and connect Google there too, the sheet is the same; without the script you can still read what the sheet has
 
-x.com lets nobody read a timeline from outside: the posts exist only in your own logged-in browser. Tampermonkey is a Chrome extension that runs small programs, userscripts, one `.user.js` file each, on the sites you allow it. Our file `x-sync.user.js` is such a program: on x.com it scrolls a profile and remembers the posts; on the viewer page the same file hands them to the viewer, which writes them to your Google Sheet. So Tampermonkey needs access to two sites, `x.com` and `daggerok.github.io`; with x.com only, the install link shows raw code instead of the install page and the posts never reach the sheet. The Google Sheet is just the storage: the viewer writes to it from the browser after you press Connect Google, no keys or passwords anywhere
+[back to contents](#toc)
 
-## How it works, in detail
+<a id="features"></a>
+## Features
 
-```
-x.com (logged in)                            daggerok.github.io/twitter (viewer)              Google
-+--------------------------------+          +------------------------------------+           +--------------+
-| userscript x-sync.user.js      | GM store | the same userscript: bridge        | Sheets    | your         |
-| page-injected fetch/XHR hook   | <------- | token, spreadsheet id (DOM attr)   | API v4    | spreadsheet  |
-| GraphQL parser -> posts        | -------> | status, runs, outbox (fallback)    | --------> | X-<handle>   |
-| auto-scroll + badge            |          | viewer: shows the tab, hides posts | GIS OAuth | tabs         |
-| writes the tab, 50 posts a time| -----------------------------------------------------------> |              |
-+--------------------------------+          +------------------------------------+           +--------------+
-```
+**Toolbar**
+- The field takes a profile link or @handle, Enter shows the posts already stored
+- 👀 opens the profile in one x.com tab, always the same one, reads it and keeps watching; a pulsing dot says the profile is being watched, a press then ends it
+- ↻ loads the posts from the sheet again and asks the open x.com tab of the profile to read the new ones, at most once in 10 minutes per profile
+- ☁️ connects Google, 🔌 disconnects
+- Export saves the filtered posts as CSV or JSON
+- Two dots: the script runs in this browser, Google Sheets is connected; the button opens the Debug Console with the log
+- The flag button switches English and Russian, the theme button light, dark and Auto, which follows your system at once
+- Buttons that make no sense right now are dimmed, not hidden; only 🚀 goes away when the setup is done
 
-- A static site cannot read x.com (same origin policy, X blocks frames), so collection runs in a Tampermonkey userscript on x.com. At `document-start` it injects a small hook into the page itself (`GM_addElement`, which Tampermonkey lets through x.com's CSP) that wraps the page's `fetch` and `XMLHttpRequest` and posts every GraphQL timeline response back as a window message: since November 2026 X calls `api.x.com/graphql/<id>/UserOriginalsTimeline`, `UserRepliesTimeline`, `UserRepostsTimeline` (before: `x.com/i/api/graphql/<id>/UserTweets` and friends), the parser reads both payload spellings and matches the operation name only, never a query id. The first page of a freshly loaded profile comes rendered by the server with no request: X writes the same GraphQL answer into the page's HTML, so at the start of a run the script asks X for the page once more and reads the answer out of it (`userscript/src/ssr.ts`), exact like an intercepted one; switching the profile tab inside X (Posts, Replies, Reposts) fetches it as a request, and a run starts only from answers that came for the tab it runs on. When no response was seen for 10 s it falls back to the rendered post cards (fewer fields: the date comes from the post id, the text from the card; the badge and the viewer say `source: dom`). Every capture knows how it was read. A GraphQL answer is the truth: it replaces the stored kind and counts (a row the card reader once stored as `reply` with rounded views becomes the `post` it is), only an empty text, a 0 count or no media keep the stored value. A card read from the screen only fills what a row lacks, it never changes a filled field. Reposts have their own profile tab now (`/<handle>/reposts`). Since X splits Posts, Replies and Reposts into separate tabs, a read (⬇ in the badge, the one Read button) stops at the newest stored post of the tab it runs on, and reads everything when the sheet has no rows of that tab (a new or deleted `X-<handle>` tab: the script reads the tab's rows at the start of a run, so the sheet decides, never the script's own memory; "read everything again" is a Tampermonkey menu command). It (the viewer sends one id per tab, counted over rows that have text or media and placed below the oldest empty row of a post made in the last 30 days, so a run goes past rows a previous run filled until every hole under them is rewritten); One read walks the profile tabs by itself: the tab on screen first, then the others (Posts, Replies, Reposts; ⚙ in the badge picks which, all three by default). When a tab is read to its frontier or its end the badge says `next: Replies in N s`, the script opens that tab and goes on; 🛑, a limit or an error end the whole read, and switching the tab by hand during a run ends it too (`left profile`). The notification comes once, after the last tab, with the sums. A run that was stopped, left its tab, failed or lost its browser tab is finished by the next ⬇: from its first scroll the script remembers the id it is heading for (or that it reads the whole tab), so the posts between the ones it stored and the older ones are not lost. A timeline that ends before that id (a lost connection looks like the end) keeps it too; if X no longer shows posts that old, every read goes to the end until "read everything again" finishes. A tab the sheet has no rows of yet is read to its end, and an older post X shows above a newer one of the same conversation never ends a run. The 🐞 button downloads what the hook saw
-- ↻ in the viewer asks the x.com tab to read (`shared/command.ts`): the viewer posts the ask to the script on its page, which stores a command `{ at, handle, kind: 'read' }` in Tampermonkey storage when the last read taken for that profile is 10 minutes old or more, and answers accepted or the minutes to wait. An x.com tab that shows the profile (any profile tab, no run going) takes a command at most 2 minutes old and starts a normal read, the one ⬇ in the badge starts; tabs of other profiles ignore it. Never on load or Enter, only ↻. 👀 opens `https://x.com/<handle>#xsync=watch` in one named window: on x.com that is 👀 of the badge (Watch on and a read now); `#xsync=incremental` and `#xsync=full` of older links still work
-- The userscript also runs on the viewer origin, and Tampermonkey storage is shared between both pages of one script. The viewer puts its Google token, its expiry and the spreadsheet id into a DOM attribute of its page; the script keeps them in that storage, so on x.com the script writes the account's tab itself, 50 posts a time (new rows appended, known rows rewritten with fresh counts; the badge shows `N in the sheet`). Without a fresh token the posts wait in the storage and the viewer stores them when opened. After each batch it wrote, the script leaves a mark, and an open viewer rereads the tab it shows (at most once a minute while a run writes, once more after the last batch; the debug console says `the sheet was updated from x.com`). Status and run records travel the same way, by `postMessage` on the viewer page
-- Storage is the daggerok/youtube way: Google Identity Services in the browser, only the public OAuth Client ID and the spreadsheet id in localStorage, the Google sign-in kept until its token expires (about an hour: the token and its expiry in localStorage, so a reload needs no Google window; after that a silent renewal with the last account as the hint, one retry on a 401; Disconnect removes it), the Sheets API called directly. One tab `X-<handle>` per account (the handle's case as X shows it, looked up case-insensitively), header row frozen, one row per post. The viewer's full writes overwrite rows 2..n+1 in one PUT and then clear only the rows that exist past the end
-- Without the userscript on the viewer's browser (another machine), the badge on x.com has a {} button (JSON) and the viewer an Import JSON button
+**Table of posts**
+- Columns Datetime, Type, Media, Post, Stats, URL and Hidden; a click on a name sorts, a second click turns the order around
+- Text filters under the names: `a*b` or `a&b` finds a and later b, `a|b` finds either, letter case does not matter, spaces count, no quotes
+- Type and Media filters are lists to tick: post, reply, repost, quote and pinned, photo, video, GIF and any media; every entry has a `!` twin that leaves such posts out
+- A reply shows the words it answers as a quote above it
+- A click on a media badge opens the photo, video, GIF or YouTube video big, arrow keys move to the next one, Esc closes; the mouse resting a second on it shows a preview
+- 🙈 marks a post as noise and dims it, 👁 brings it back; the mark is kept in the sheet and a new read never resets it
+- Stats: replies, reposts, likes, views and bookmarks, each read of a post refreshes them
+- The slider makes the text smaller or bigger, the counter shows how many posts pass the filters, Clear filters empties them all
 
-## Getting started, for a human who has never heard of userscripts
+**Settings**
+- Google Sheets: the account, the spreadsheet and the Client ID, hidden behind dots until 👁, with a copy button
+- Script and posts files: install the script, Import a JSON file of posts, Export
+- User preferences: theme, language and notifications
+- Reset brings the view back to its defaults; with Full ticked it also forgets the Google setup and the local copies of the posts, the Google Sheet is never touched
+- When the page serves a newer script than the installed one, a message under 👀 offers to install it
 
-1. **What you install.** Tampermonkey is a Chrome extension (a small add-on inside Chrome). A userscript is a file it runs on the sites you allow. This project's file, `x-sync.user.js`, makes the little "𝕏 sync" box appear on x.com profiles and talks to the viewer page. That is all it does
-2. **Where your data lives.** In a Google Sheet in your own Google Drive, one tab per X account, named `X-<handle>`. The viewer page on GitHub Pages only shows it; nothing is stored on any server of ours
-3. **The three places you will use:** the x.com profile page (with the "𝕏 sync" box in the corner), the viewer https://daggerok.github.io/twitter/ , and the spreadsheet itself if you want to look at the raw rows
+**Badge on x.com**
+- ⬇ reads the posts newer than the ones the sheet has, or the whole profile when the sheet has none of it
+- One read walks the tabs Posts, Replies and Reposts one after another
+- 👀 Watch reloads the profile every 10 minutes and reads the new posts until you press it again or 🛑
+- 🛑 stops a read, the next ⬇ finishes what a stopped one left out
+- {} saves the posts of the last read as JSON, 🐞 saves the diagnostics
+- ⚙ sets which tabs a read walks, the Watch interval, the pauses between scrolls and the limits of posts and minutes, which are off by default
+- The Tampermonkey menu has a command that reads everything again down to the oldest post, your 🙈 marks stay
 
-### Workflows
+**Notifications**
+- Off by default, 🔔 in the badge and in the settings is one switch
+- One message when a read ends or a write to the sheet fails: a popup in the viewer when it is on screen, else a browser notification
+- A Watch check that found nothing new stays silent
 
-- **First time:** follow 🚀 Get started in the viewer (it opens by itself; the same steps are in Setup below), then type the profile link in the viewer's field and press 👀. The profile opens on x.com, the box scrolls the timeline until it ends (the sheet has none of it yet) and writes the rows into the sheet as it goes; the viewer rereads the tab by itself
-- **Every day after:** press ↻ in the viewer while the x.com tab is open (or Watch): only the posts newer than the newest stored one are fetched, counts of the ones it passes are refreshed. X does not scroll a hidden tab: a read the x.com tab takes in the background waits (the badge says `paused (tab hidden)`) until you show that tab
-- **The badge on x.com:** ⬇ Read (the new posts, or everything when the sheet has none of this profile tab), 👀 Watch, 🛑 Stop, 🔕 / 🔔 notifications, {} the last run as JSON, ⚙ settings, 🐞 diagnostics. There is no separate Full button: delete the tab `X-<handle>` in the spreadsheet (or use the Tampermonkey menu command) to read a profile from the top again
-- **Watch:** press 👀 in the badge on x.com (a toggle: dim = off, bright yellow = on, press again to end it) and leave the tab open: the userscript reloads the profile every N minutes (10 by default, badge ⚙ "Watch: check every N minutes") and syncs the new posts; the badge shows "watching since … · next check in N min", the viewer reloads the tab after each check; Stop ends it (X does not push new posts into an open page, hence the reload) In the viewer a pulsing blue dot on 👀 says the profile in the field is being watched; pressing 👀 then ends the Watch (pressed while off, it opens the profile on x.com and starts it)
-- **Notifications:** off by default. Press 🔕 in the badge on x.com (it becomes 🔔) or the bell in the viewer's ⚙️ Settings, both are the same switch. While it is on, each finished run and each failed write to the sheet gives one notification: a popup over the right end of the viewer's toolbar when the viewer is on screen (green for done, red for an error; a done one closes after 10 seconds, the pointer over it holds it, Esc, ✕ or a click elsewhere closes it), else a browser notification from Tampermonkey. A Watch check that found nothing new stays silent
-- **Full resync down to the oldest post:** the Tampermonkey menu command "read everything again" on the x.com tab: every post it meets again is updated in place (counts, `last_seen_at`), new ones are added, your 🙈 marks stay. To start from a clean tab, delete the tab `X-<handle>` in the spreadsheet (right click the tab, Delete), then 👀. A run stops only when the timeline ends, X rate-limits it (wait an hour, press ⬇ in the badge, it continues where it is) or you press Stop. X shows roughly the last 3,200 posts of a profile, older ones are out of reach
-- **A newer userscript:** when the script installed in the browser is older than the one this page serves, a message under 👀 says so; press Install in it and reload the page
-- **Another account:** type its link in the field, 👀 (the same x.com tab moves to it). Each account has its own tab; the viewer shows the one in the field
-- **Another computer or browser:** install Tampermonkey and the userscript there too (two minutes), connect Google in the viewer, and the same sheet is there. Without the userscript on that browser you can still read: the viewer shows what the sheet has
-- **Something looks wrong:** the two dots in the toolbar: first green = userscript running here, second blue = Google connected. The dots button opens the Debug Console with the live sync line (`source: graphql` is the normal way, `source: dom` means the script is outdated or blocked: press 🐞 in the badge and send the file), the synced-tab line and the log
+**Data**
+- One spreadsheet, a tab `X-<handle>` per profile, one row per post
+- The script writes to the sheet itself, 50 posts at a time, and the open viewer shows the new rows
+- Without a Google sign-in the read posts wait in the script's storage, imported posts and 🙈 marks wait in this browser, all go to the sheet once Google is connected
+- A copy of the posts stays in this browser, so they show without Google too
+- The Google sign-in is kept in this browser until it expires, about an hour, then it renews by itself
 
-## Setup (once)
+[back to contents](#toc)
 
-Prerequisites, when the ids are already in a local `google.json` (never committed, see .gitignore; the same file daggerok/youtube uses):
+<a id="troubleshooting"></a>
+## Troubleshooting
 
-```bash
-jq -r '."Google OAuth Web Client ID"' google.json | pbcopy        # Settings -> Google OAuth Client ID
-jq -r '."Google Sheets Spreadsheet full URL"' google.json | pbcopy # Settings -> Spreadsheet link or ID
-```
+- The first dot is red: the script does not run on this page. Check that Tampermonkey has access to `daggerok.github.io` and to `x.com`, then install the script again and reload
+- The install link shows code instead of the install page: Tampermonkey has no access to `daggerok.github.io`
+- ↻ brings nothing new: no x.com tab shows the profile, or it was read less than 10 minutes ago; the Debug Console says which
+- The badge says `paused (tab hidden)`: show that tab, X does not scroll a hidden one
+- The Debug Console says `source: dom`, the badge `(dom)`: the script reads the cards on the screen because it does not see the answers of X, such rows have fewer fields. Update the script; if it stays, open an issue. The 🐞 file helps there, but it holds a sample of what X answered, so look into it before you attach it
+- X answers with an error: the read waits 1, 2, 5, 10, then 15 minutes and tries again by itself
+- To read a profile from a clean start delete its tab `X-<handle>` in the spreadsheet and press 👀
+- X shows only a limited part of a long profile, older posts are out of reach
+- Automated collection is against the Terms of Service of X: use it for a few profiles, keep the slow default pauses, at your own risk
 
-1. Google Cloud: at https://console.cloud.google.com/ create or pick a project, enable the Google Sheets API, set up the OAuth consent screen (External, your email under Test users) and create an OAuth 2.0 Client ID of type Web application with the authorized JavaScript origins `https://daggerok.github.io` (and `http://localhost:1234` for `bun run serve`). No redirect uri, no client secret
-2. Open the viewer: ⚙️ Settings slide open with 🚀 Get started, which shows only the steps still open and ticks each one by itself. Paste the Client ID there, press Connect Google, then Create a spreadsheet (or paste the link of one you made)
-3. Install Tampermonkey. Chrome 138+: open the extension details and turn on Allow User Scripts (or Developer mode at chrome://extensions). Site access must include both `https://x.com/*` and `https://daggerok.github.io/*` (the script runs on the viewer too, that is how the posts get from x.com to the sheet)
-4. Open the userscript link above: a `.user.js` url is intercepted by Tampermonkey, which shows its install page with the script name, its grants and an Install button. Press Install (if the raw code opened instead: Tampermonkey icon, Dashboard, Utilities, Install from URL). Reload the viewer: the first dot on the toolbar turns green and the script step leaves Get started
-5. Type a handle in the top field, press Enter, then 👀. The profile opens on x.com with `#xsync=watch`, the corner badge scrolls the timeline and shows posts seen, elapsed time and a Stop button, and the rows go into the sheet as it reads; the viewer rereads the tab by itself
+[back to contents](#toc)
 
-Settings of a run (badge ⚙ or the Tampermonkey menu): max posts and max minutes (0 = no limit, the default: a run goes on until the timeline ends or you press Stop; when X answers with an error or the "Something went wrong" card the run waits 1, 2, 5, 10, then 15 minutes and clicks Retry itself until the posts come back), delay between scrolls (1.5 to 4 s), a rest every 20 scrolls (5 to 12 s), stop after 8 scrolls without new posts, the Watch interval, and which profile tabs one read walks (Posts, Replies, Reposts)
-
-## Viewer
-
-The shell is the daggerok/youtube one, one account at a time: the field holds the profile link or handle (Enter shows what the sheet already has for it) and the toolbar is 🚀 Get started (only while a setup step is open), ⚙️ Settings (slides open and closed), two status dots (green = userscript installed in this browser, blue = Google Sheets connected; the button opens the debug console), 👀 (the profile in the field on x.com, one tab reused, Watch on there), ☁️ Connect Google, 🔌 Disconnect, ↻ reload the tab from the sheet and ask the open x.com tab to read the new posts (at most once in 10 minutes per profile), 📥 CSV, 📥 JSON, ☀ / 🌙 theme (the icon is the theme in use; a click moves Light, then Dark, then Auto; an A on the icon means Auto: the page follows the light or dark setting of your system live, without a reload, and changes with it; the choice is kept for this app only); every button is always there, one that makes no sense right now (👀 with no handle in the field, connect while connected, reload without a spreadsheet) is dimmed, never hidden, so the toolbar never jumps (🚀 is the one that goes, once setup is done)
-
-⚙️ Settings, the fidelity-accounts panel: 🚀 Get started on top while a step is open (Client ID, Connect Google, the spreadsheet, the script on this page, a first read; each step has its action and ticks itself, the panel goes once all five are done), then Google Sheets (the account with Connect or Disconnect, the spreadsheet link, the Client ID and spreadsheet fields, Attach / list tabs, Create new spreadsheet), Script and posts files (install, Import JSON, 📥 CSV and JSON), User preferences (theme, language, 🔔). Each section folds by its header and stays as you left it. Values are masked with dots, 👁 shows and 📋 copies them. Reset in the panel head puts the view back to its defaults; with Full ticked it also forgets the setup, the sign-in and the local copies of the posts, never the Google Sheet
-
-- Another account: type its link or handle in the field and press 👀 (or Enter for the stored posts); every account keeps its own `X-<handle>` tab, the feed shows the one in the field
-- Feed: the youtube table. Click a header to sort (▼ ▲), type in the filter box under it; the syntax is the youtube one, case-insensitive: `a*b` or `a&b` = a then b in order, `a|b` = either, spaces count, no quotes. Datetime filters the shown date. Type and Media are dropdowns with checkboxes instead of a box: Type lists `post` (the account wrote it), `reply` (an answer under someone else's post), `repost` (someone else's post shared as is), `quote` (someone else's post with the account's own words on top) and `pinned`, Media lists Photo, Video, GIF and Media (any); every entry has a `!` twin (must not have it), ticked kinds are OR-ed, `!` twins AND-ed, nothing ticked = every post. Post searches the text, author, handle and links, URL matches a part of the post link (`status/17`, `x.com/name`), Hidden takes `hidden` or `visible`. The Media column shows what a post carries (📷 ×2, 🎬, GIF, the red YouTube logo when a link is a YouTube video); a click on a badge opens the lightbox (a photo full size, an X video with controls, a gif looping, a YouTube video as the embedded player; ← → walk the items, Esc or a click outside closes), the mouse resting a second shows a small preview. The 🖼 dropdown in the Media header ticks what a post must have (Photo, Video, GIF, Media = any) or must not have (the `!` twins: !Photo, !Video, !GIF, !Media = text only); ticked kinds are OR-ed, the `!` ones AND-ed, a click elsewhere closes it. The table is text only: a post without text is dimmed and says what media it holds, resting the mouse a second on the media badge shows a floating preview. 🙈 on a row hides a post that is noise (dimmed, its row gets `hidden = TRUE`, a sync never resets it), 👁 brings it back; 📥 csv and 📥 json in the toolbar export the filtered rows
-- Import JSON (⚙️ Settings, Script and posts files): the file the badge's {} button downloads on x.com. Without a Google connection the imported posts and the 🙈 marks wait in this browser and go to the sheet on the next connect
-- English and Russian: the flag button in the toolbar, right before the theme button, switches the language (🇺🇸 English, 🇷🇺 русский), the choice is remembered in this browser and English is the first language
-- Light, dark and Auto theme (Auto follows the system setting; before 2026-12-05 it was a clock from 19:00 to 07:00, a saved `auto` now reads as Auto), mobile layout; the config and the current account stay in localStorage (every access in try/catch), the copy of the posts and the imports that wait for Google in IndexedDB `twitter`, because localStorage is one small box shared by every app on daggerok.github.io (copies of older versions move there by themselves), the Google sign-in too until it expires (about an hour)
-
-## Sheet columns
-
-`id, handle, author_name, created_at, type, text, lang, url, in_reply_to_id, in_reply_to_handle, conversation_id, quoted_id, reposted_id, reposted_handle, media, links, likes, reposts, replies, quotes, bookmarks, views, is_pinned, first_seen_at, last_seen_at, hidden, in_reply_to_text`
-
-Only the account's own posts are stored: a reply's `in_reply_to_text` holds what the other person wrote (taken from the conversation shown on `/with_replies`), the feed shows it as a quote above the account's answer and drops the leading @mentions of the answer, like X does. Posts by other people never enter the tab, whatever page x.com shows during a run.
-
-Ids are written as text (`valueInputOption=RAW`) because they exceed the safe integer range; `media` and `links` are JSON arrays; a long post takes its `note_tweet` text; `t.co` links are expanded; a repost carries the original author and text; cells are cut at 50,000 characters with `…[truncated]`
-
-## Development
+<a id="getting-started"></a>
+## Getting started
 
 ```bash
 bun install -E
-bun test                 # parser (fixture of a UserTweets payload), sheet rows, filters, settings, header
-bun run build            # viewer to dist/ and the userscript to dist/x-sync.user.js
-bun run serve            # http://localhost:1234 (add it to the OAuth origins for a local test)
-bun run userscript       # the userscript alone
+bun run serve        # the viewer on http://localhost:1234
+bun test
+bun run build        # the viewer and the script into dist/
+bun run userscript   # only the script, dist/x-sync.user.js
 ```
 
-Layout: `src/` the viewer (React 19, Parcel, Tailwind 4, no tsconfig): `src/main.tsx` mounts it, `src/app/` its state and pure rules (storage keys, config, cached posts, the stored view, the setup steps, the settings sections, reset), `src/ui/` its components (App, Toolbar, LogConsole, SettingsPanel with GetStarted, Feed, PostRow, Lightbox and the small ones), the Google, bridge, filter and theme modules next to them in `src/`; `userscript/src/` the Tampermonkey script bundled by `scripts/build-userscript.ts` with `Bun.build` (header in `userscript/header.ts`), `shared/post.ts` the record and sheet row layout both use
+- Stack: Bun, Parcel, React 19, Tailwind 4, no tsconfig; `src/` is the viewer, `userscript/` the Tampermonkey script, `shared/` what both use
+- To connect Google locally add `http://localhost:1234` to the authorized JavaScript origins of the OAuth client
+- How a read works: the script takes the answers of X that the page itself requests or has in its HTML, and falls back to the cards on the screen
+- A change of the script needs a new `version` in `package.json`, Tampermonkey updates by it
+- Keys and real X data stay out of the repo, `google.json` and `captures/` are ignored by git
+- Pull requests run the tests and the build, a merge to `main` deploys to GitHub Pages together with the script: https://daggerok.github.io/twitter/x-sync.user.js
 
-Manual end to end check: install the script, set the Client ID and spreadsheet, 👀 on a small account with the badge saying `source: graphql`, rows appear in the tab as it goes; ↻ in the viewer 10 minutes later, zero new rows and `last_seen_at` refreshed; the feed filters and exports them
+[back to contents](#toc)
 
-## Known limits
+<a id="sheet-columns"></a>
+## Sheet columns
 
-- X exposes a limited depth of a profile timeline (often a few hundred to about 3,200 posts); older posts are out of reach
-- X changes its internal API; when `UserTweets` stops being recognised the DOM fallback keeps ids, dates, text and media and the parser needs an update (fixture in `userscript/src/fixtures/`)
-- Automated collection is against X's Terms of Service. Use it moderately on a few accounts you follow, with the slow default pacing, at your own risk
-- Replies of other users under a post (`TweetDetail`), media files to Drive and runs without your browser open are out of scope
+| Columns | What they hold |
+|---|---|
+| `id`, `url` | the post and its link; ids are text, they are too long for a number |
+| `handle`, `author_name` | the profile |
+| `created_at`, `lang` | when it was posted (UTC) and its language |
+| `type`, `is_pinned` | `post`, `reply`, `repost` or `quote`, and whether it is pinned |
+| `text` | the full text with links opened up; cut at 50,000 characters, the limit of a cell |
+| `in_reply_to_id`, `in_reply_to_handle`, `in_reply_to_text` | the post a reply answers, its author and words |
+| `conversation_id` | the conversation the post belongs to |
+| `quoted_id`, `reposted_id`, `reposted_handle` | the quoted post, the reposted post and its author |
+| `media`, `links` | JSON lists of photos, videos and GIFs, and of links |
+| `likes`, `reposts`, `replies`, `quotes`, `bookmarks`, `views` | the counts at the last read |
+| `first_seen_at`, `last_seen_at` | the first and the last read of the post |
+| `hidden` | your 🙈 mark |
 
+[back to contents](#toc)
+
+<a id="license"></a>
 ## License
 
-MIT
+MIT, see [LICENSE](LICENSE)
+
+[back to contents](#toc)
+
+---
+
+<a id="russian"></a>
+
+Посты профилей X (Twitter), за которыми ты следишь, в твоей собственной Google Sheet и в виде таблицы с фильтрами, на английском и русском. Скрипт Tampermonkey читает профиль на x.com в твоём браузере, где ты вошёл, а страница на GitHub Pages показывает строки. Без X API, без сервера, без секретов в коде, $0. Работает на https://daggerok.github.io/twitter/
+
+<a id="kak-polzovatsya"></a>
+## Как пользоваться
+
+1. Открой https://daggerok.github.io/twitter/ - 🚀 «Начало работы» показывает шаги, которые ещё не сделаны, и сам отмечает каждый:
+   - Google OAuth Client ID: на https://console.cloud.google.com/ включи Google Sheets API, настрой OAuth consent screen как External со своей почтой в Test users, создай OAuth client ID типа Web application с authorized JavaScript origin `https://daggerok.github.io` и вставь его
+   - «Подключить Google»: выбери аккаунт один раз; если Google пишет, что приложение не проверено, нажми Advanced, затем Go to и разреши доступ к Sheets
+   - Таблица Google: нажми «Создать таблицу» или вставь ссылку на свою
+   - Скрипт: установи Tampermonkey, в Chrome 138+ включи Allow User Scripts в сведениях о расширении, дай ему доступ и к `x.com`, и к `daggerok.github.io`, нажми «Установить скрипт» и перезагрузи страницу
+2. Войди в x.com в том же браузере
+3. Впиши ссылку на профиль или @handle в поле наверху и нажми 👀: профиль откроется на x.com, значок 𝕏 sync в его углу прокрутит ленту и запишет посты в твою таблицу, а страница их покажет
+4. Держи вкладку x.com на экране, пока она читает: скрытая вкладка ждёт
+5. Потом нажимай ↻ на странице, чтобы получить новые посты, или оставь слежение включённым, и вкладка x.com будет проверять сама
+6. Для другого профиля впиши его ссылку и снова нажми 👀, у каждого профиля своя вкладка в таблице
+7. На другом компьютере тоже установи скрипт и подключи Google, таблица та же; без скрипта можно читать то, что уже есть в таблице
+
+[к оглавлению](#toc)
+
+<a id="vozmozhnosti"></a>
+## Возможности
+
+**Панель**
+- Поле принимает ссылку на профиль или @handle, Enter показывает уже сохранённые посты
+- 👀 открывает профиль в одной вкладке x.com, всегда в той же, читает его и продолжает следить; пульсирующая точка говорит, что за профилем идёт слежение, тогда нажатие его выключает
+- ↻ заново загружает посты из таблицы и просит открытую вкладку x.com с профилем прочитать новые, не чаще раза в 10 минут на профиль
+- ☁️ подключает Google, 🔌 отключает
+- Экспорт сохраняет отфильтрованные посты в CSV или JSON
+- Две точки: скрипт работает в этом браузере, Google Sheets подключены; кнопка открывает «Консоль отладки» с журналом
+- Кнопка с флагом переключает английский и русский, кнопка темы - светлую, тёмную и Авто, которая сразу следует за системой
+- Кнопки, которые сейчас не имеют смысла, приглушены, а не спрятаны; уходит только 🚀, когда всё настроено
+
+**Таблица постов**
+- Столбцы «Дата и время», «Тип», «Медиа», «Пост», «Статистика», «Ссылка» и «Скрыт»; клик по названию сортирует, второй клик меняет порядок
+- Текстовые фильтры под названиями: `a*b` или `a&b` находит a и дальше b, `a|b` находит любое из двух, регистр букв не важен, пробелы учитываются, кавычки не нужны
+- Фильтры «Тип» и «Медиа» - списки с галочками: пост, ответ, репост, цитата и закреплён, фото, видео, GIF и любое медиа; у каждого пункта есть пара с `!`, которая убирает такие посты
+- Над ответом цитатой показаны слова, на которые он отвечает
+- Клик по значку медиа открывает фото, видео, GIF или видео YouTube крупно, стрелки ведут к следующему, Esc закрывает; если задержать на нём мышь на секунду, появится превью
+- 🙈 отмечает пост как шум и приглушает его, 👁 возвращает; отметка хранится в таблице, и новое чтение её не сбрасывает
+- Статистика: ответы, репосты, лайки, просмотры и закладки, каждое чтение поста их обновляет
+- Ползунок делает текст мельче или крупнее, счётчик показывает, сколько постов прошло фильтры, «Сбросить фильтры» очищает все
+
+**Настройки**
+- Google Sheets: аккаунт, таблица и Client ID, скрыты точками, пока не нажать 👁, с кнопкой копирования
+- «Скрипт и файлы постов»: установка скрипта, Импорт JSON-файла с постами, Экспорт
+- «Настройки пользователя»: тема, язык и уведомления
+- «Сброс» возвращает вид по умолчанию; с галочкой «Полный» он забывает ещё настройку Google и локальные копии постов, таблицу Google он не трогает
+- Когда на странице лежит скрипт новее установленного, сообщение под 👀 предлагает его установить
+
+**Значок на x.com**
+- ⬇ читает посты новее тех, что есть в таблице, или весь профиль, если его в таблице ещё нет
+- Одно чтение проходит вкладки Posts, Replies и Reposts одну за другой
+- 👀 Watch перезагружает профиль каждые 10 минут и читает новые посты, пока не нажмёшь его снова или 🛑
+- 🛑 останавливает чтение, следующее ⬇ дочитает то, что осталось от остановленного
+- {} сохраняет посты последнего чтения в JSON, 🐞 сохраняет диагностику
+- ⚙ задаёт, какие вкладки проходит чтение, интервал Watch, паузы между прокрутками и лимиты постов и минут, по умолчанию выключенные
+- В меню Tampermonkey есть команда, которая читает всё заново до самого старого поста, твои отметки 🙈 остаются
+
+**Уведомления**
+- По умолчанию выключены, 🔔 на значке и в настройках - один переключатель
+- Одно сообщение, когда чтение закончилось или запись в таблицу не удалась: всплывающее окно на странице, если она на экране, иначе уведомление браузера
+- Проверка Watch, которая не нашла нового, молчит
+
+**Данные**
+- Одна таблица Google, вкладка `X-<handle>` на профиль, строка на пост
+- Скрипт сам пишет в таблицу, по 50 постов, и открытая страница показывает новые строки
+- Без входа в Google прочитанные посты ждут в хранилище скрипта, импортированные посты и отметки 🙈 ждут в этом браузере, всё уйдёт в таблицу после подключения Google
+- Копия постов остаётся в этом браузере, поэтому они видны и без Google
+- Вход в Google хранится в этом браузере, пока не истечёт, около часа, потом продлевается сам
+
+[к оглавлению](#toc)
+
+<a id="ne-rabotaet"></a>
+## Если что-то не работает
+
+- Первая точка красная: скрипт не работает на этой странице. Проверь, что у Tampermonkey есть доступ к `daggerok.github.io` и к `x.com`, затем установи скрипт заново и перезагрузи страницу
+- Ссылка установки показывает код вместо страницы установки: у Tampermonkey нет доступа к `daggerok.github.io`
+- ↻ не приносит нового: ни одна вкладка x.com не показывает этот профиль, или его читали меньше 10 минут назад; что именно, говорит «Консоль отладки»
+- Значок пишет `paused (tab hidden)`: покажи эту вкладку, скрытую X не прокручивает
+- «Консоль отладки» пишет `source: dom`, значок - `(dom)`: скрипт читает карточки с экрана, потому что не видит ответов X, в таких строках меньше полей. Обнови скрипт; если не помогло, открой issue. Там поможет файл 🐞, но в нём есть образец ответа X, поэтому загляни в него, прежде чем прикладывать
+- X отвечает ошибкой: чтение ждёт 1, 2, 5, 10, затем 15 минут и пробует снова само
+- Чтобы прочитать профиль с чистого листа, удали его вкладку `X-<handle>` в таблице и нажми 👀
+- X показывает только ограниченную часть длинного профиля, более старые посты недоступны
+- Автоматический сбор противоречит условиям использования X: читай несколько профилей, оставь медленные паузы по умолчанию, на свой риск
+
+[к оглавлению](#toc)
+
+<a id="zapusk"></a>
+## Запуск для разработки
+
+```bash
+bun install -E
+bun run serve        # страница на http://localhost:1234
+bun test
+bun run build        # страница и скрипт в dist/
+bun run userscript   # только скрипт, dist/x-sync.user.js
+```
+
+- Стек: Bun, Parcel, React 19, Tailwind 4, без tsconfig; `src/` - страница, `userscript/` - скрипт Tampermonkey, `shared/` - общее для обоих
+- Чтобы подключить Google локально, добавь `http://localhost:1234` в authorized JavaScript origins OAuth-клиента
+- Как идёт чтение: скрипт берёт ответы X, которые страница запрашивает сама или держит в своём HTML, а если их нет, читает карточки с экрана
+- Изменение скрипта требует новой `version` в `package.json`, по ней Tampermonkey обновляется
+- Ключей и настоящих данных X в репозитории нет, `google.json` и `captures/` git не видит
+- Pull request запускает тесты и сборку, merge в `main` публикует страницу на GitHub Pages вместе со скриптом: https://daggerok.github.io/twitter/x-sync.user.js
+
+[к оглавлению](#toc)
+
+<a id="stolbtsy-tablitsy"></a>
+## Столбцы таблицы
+
+| Столбцы | Что в них |
+|---|---|
+| `id`, `url` | пост и ссылка на него; id записан текстом, для числа он слишком длинный |
+| `handle`, `author_name` | профиль |
+| `created_at`, `lang` | когда опубликован (UTC) и на каком языке |
+| `type`, `is_pinned` | `post`, `reply`, `repost` или `quote`, и закреплён ли он |
+| `text` | полный текст с раскрытыми ссылками; обрезан на 50 000 символов, это предел ячейки |
+| `in_reply_to_id`, `in_reply_to_handle`, `in_reply_to_text` | пост, на который отвечает ответ, его автор и слова |
+| `conversation_id` | беседа, к которой относится пост |
+| `quoted_id`, `reposted_id`, `reposted_handle` | процитированный пост, репостнутый пост и его автор |
+| `media`, `links` | списки JSON: фото, видео и GIF, и ссылки |
+| `likes`, `reposts`, `replies`, `quotes`, `bookmarks`, `views` | счётчики на момент последнего чтения |
+| `first_seen_at`, `last_seen_at` | первое и последнее чтение поста |
+| `hidden` | твоя отметка 🙈 |
+
+[к оглавлению](#toc)
+
+<a id="licenziya"></a>
+## Лицензия
+
+MIT, см. [LICENSE](LICENSE)
+
+[к оглавлению](#toc)
