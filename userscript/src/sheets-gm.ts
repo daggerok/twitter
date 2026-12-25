@@ -6,10 +6,11 @@
 // their row rewritten (counts, last_seen_at; first_seen_at kept) except `hidden`: that cell belongs to the viewer. The viewer's full sorted rewrite happens
 // on its next merge; here the order of the tab does not matter, the viewer sorts.
 // =========================================================================
-import { findTab, firstRowOfRange, fromRow, isCredsFresh, LAST_COL, mergePosts, POST_HEADERS, quoteTab, rangeOf, rowAroundHidden, tabOf, toRow, type GoogleCreds, type Post } from '../../shared/post';
+import { columnLetter, findTab, firstRowOfRange, fromRow, isCredsFresh, LAST_COL, mergePosts, POST_HEADERS, quoteTab, rangeOf, rowAroundHidden, tabOf, toRow, unpinned, type GoogleCreds, type Post } from '../../shared/post';
 import { gmGet, gmRequest, GOOGLE_KEY, hasGmRequest } from './gm';
 
 const API = 'https://sheets.googleapis.com/v4';
+const PINNED_COL = columnLetter(POST_HEADERS.indexOf('is_pinned') + 1);
 
 export const loadCreds = (): GoogleCreds | null => {
   const c = gmGet<GoogleCreds | null>(GOOGLE_KEY, null);
@@ -97,6 +98,12 @@ export class DirectWriter {
       } else {
         fresh.push(p);
       }
+    });
+    // another post got pinned: the old pin's row is not in this batch, so only its is_pinned cell is written
+    this.rows.forEach((known) => {
+      if (!unpinned(known.post, posts)) return;
+      known.post = { ...known.post, is_pinned: false };
+      updates.push({ range: `${quoteTab(this.tab)}!${PINNED_COL}${known.row}`, values: [['FALSE']] });
     });
     if (updates.length) {
       await api(this.creds, 'POST', `/spreadsheets/${id}/values:batchUpdate`, { valueInputOption: 'RAW', data: updates.map((u) => ({ range: u.range, majorDimension: 'ROWS', values: u.values })) });

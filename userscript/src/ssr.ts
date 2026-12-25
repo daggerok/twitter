@@ -24,7 +24,9 @@ export function ssrPayloads(html: string): unknown[] {
     from = i + 1;
     try {
       // a JS string literal is JSON but for \xNN (the serializer writes `<` as \x3C so the markup never closes the script)
-      const text: unknown = JSON.parse(`"${literal.replace(/\\x([0-9A-Fa-f]{2})/g, '\\u00$1')}"`);
+      // every other escape is taken whole, so a literal backslash before an `x41` (`\\x41`) is left alone
+      const json = literal.replace(/\\(?:x([0-9A-Fa-f]{2})|[\s\S])/g, (escape: string, hex: string | undefined) => (hex ? `\\u00${hex}` : escape));
+      const text: unknown = JSON.parse(`"${json}"`);
       if (typeof text === 'string') out.push(JSON.parse(text));
     } catch { /* not a GraphQL answer after all */ }
   }

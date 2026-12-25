@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { graphqlOperation, isTimelineOperation, parseTimeline, parseUser } from './parse';
+import { graphqlOperation, isTimelineOperation, parseTimeline, parseUser, postOf } from './parse';
 
 const fixture: unknown = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'user-tweets.json'), 'utf8'));
 
@@ -116,7 +116,7 @@ describe('parseUser and urls', () => {
 });
 
 describe('the 2026 payload spelling (user_result, timeline_response, __typename)', () => {
-  const tweet = (id: string, text: string) => ({ __typename: 'Tweet', rest_id: id, core: { user_results: { result: { rest_id: '1', core: { screen_name: 'I_Am_The_ICT', name: 'ICT' } } } }, views: { count: '12' }, legacy: { full_text: text, created_at: 'Fri Oct 30 08:16:00 +0000 2026', lang: 'en', conversation_id_str: id, favorite_count: 3 } });
+  const tweet = (id: string, text: string) => ({ __typename: 'Tweet', rest_id: id, core: { user_results: { result: { rest_id: '1', core: { screen_name: 'Demo_User', name: 'Demo' } } } }, views: { count: '12' }, legacy: { full_text: text, created_at: 'Fri Oct 30 08:16:00 +0000 2026', lang: 'en', conversation_id_str: id, favorite_count: 3 } });
   const json = { data: { user_result: { result: { timeline_response: { timeline: { instructions: [
     { __typename: 'TimelinePinEntry', entry: { entryId: 'tweet-1', content: { __typename: 'TimelineTimelineItem', content: { __typename: 'TimelineTweet', tweet_results: { result: tweet('1', 'pinned') } } } } },
     { __typename: 'TimelineAddEntries', entries: [
@@ -126,13 +126,18 @@ describe('the 2026 payload spelling (user_result, timeline_response, __typename)
     ] },
   ] } } } } } };
   test('every post is found, pinned flagged, the cursor read, the account seen', () => {
-    const r = parseTimeline(json, 'i_am_the_ict', SEEN);
+    const r = parseTimeline(json, 'demo_user', SEEN);
     expect(r.posts.map((p) => p.id)).toEqual(['1', '2', '3']);
     expect(r.posts[0].is_pinned).toBe(true);
     expect(r.posts[1].views).toBe(12);
     expect(r.cursorBottom).toBe('next');
-    expect(r.account?.display_handle).toBe('I_Am_The_ICT');
+    expect(r.account?.display_handle).toBe('Demo_User');
   });
+});
+
+test('the entities X sends for & < > are read back once', () => {
+  const sent = { rest_id: '1', core: { user_results: { result: { rest_id: '1', core: { screen_name: 'demo' } } } }, legacy: { full_text: 'R&amp;D: 1 &lt; 2 &gt; 0, typed &amp;lt; and &nbsp;', created_at: 'Fri Oct 30 08:16:00 +0000 2026' } };
+  expect(postOf(sent, false, SEEN)?.text).toBe('R&D: 1 < 2 > 0, typed &lt; and &nbsp;');
 });
 
 describe('the other person in a reply', () => {

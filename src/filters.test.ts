@@ -97,6 +97,11 @@ describe('csv, json import, linkify', () => {
     expect(lines[0].startsWith('id,handle,author_name')).toBe(true);
     expect(lines[1]).toContain('"a,""b""\nc"');
   });
+  test('csv marks a text a spreadsheet would run as a formula', () => {
+    ['=1+1', '+1', '-1', '@demo hi'].forEach((text) => expect(toCsv([samplePost({ text })])).toContain(`,'${text},`));
+    expect(toCsv([samplePost({ text: '=a,b' })])).toContain(`"'=a,b"`);
+    expect(toCsv([samplePost({ text: 'plain = text' })])).toContain(',plain = text,');
+  });
   test('postsFromJson accepts the badge file and a bare array, skips junk', () => {
     const file = JSON.stringify({ version: '2.0.0', posts: [samplePost(), { id: 5 }, null, { id: 'x', handle: 'H', likes: '3' }] });
     const got = postsFromJson(file);

@@ -43,7 +43,7 @@ test('every t() text in src has a Russian line, and no key is built at run time'
 });
 
 test('the texts drawn through t(variable) have Russian lines: dropdown labels, post types, theme titles', () => {
-  const modes: ThemeMode[] = ['light', 'dark', 'auto'];
+  const modes: ThemeMode[] = ['light', 'dark', 'system'];
   const texts = [
     ...MEDIA_KINDS.map((k) => k.label),
     ...TYPE_KINDS.map((k) => k.label),

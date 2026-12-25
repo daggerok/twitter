@@ -62,7 +62,7 @@ function retryButton(): HTMLElement | null {
 
 const errorCardShown = (): boolean => retryButton() !== null;
 
-/** One profile tab of one account, the unit a run works on: `i_am_the_ict/replies`. '' for a page that is no profile. */
+/** One profile tab of one account, the unit a run works on: `demo_user/replies`. '' for a page that is no profile. */
 export const pageKey = (pathname: string): string => {
   const h = handleFromPath(pathname);
   return h ? `${h.toLowerCase()}/${tabOfPath(pathname)}` : '';

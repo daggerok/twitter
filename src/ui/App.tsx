@@ -38,7 +38,7 @@ import { ackBatches, askRead, connectBridge, sendMeta, stopWatch, type Batch, ty
 import { applyTable, postsFromJson, toCsv, type TableState } from '../filters';
 import { fetchEmail, GoogleSession } from '../gis';
 import { useTheme } from './useTheme';
-import { createSpreadsheet, ensureTab, handleOfTab, listTabs, readPosts, spreadsheetId, tabOf, writeHidden, writePostHidden, writePosts } from '../sheets';
+import { createSpreadsheet, ensureTab, existingTab, handleOfTab, listTabs, readPosts, spreadsheetId, tabOf, writeHidden, writePostHidden, writePosts } from '../sheets';
 import { Feed } from './Feed';
 import { Lightbox, type LightboxItem } from './Lightbox';
 import { LogConsole, type LogLine } from './LogConsole';
@@ -250,13 +250,16 @@ export function App() {
   }, [current, showCopy]);
 
   const loadFromSheet = useCallback(async (h: string, quiet = false): Promise<Post[] | null> => {
+    // reading never creates the tab: a mistyped name would leave an empty one; the first write makes it
+    let missing = false;
     const list = await withSheet(t('Loading @{handle}', { handle: h }), async (token, id) => {
-      const tab = await ensureTab(token, id, tabOf(h));
-      return readPosts(token, id, tab);
+      const tab = await existingTab(token, id, tabOf(h));
+      missing = !tab;
+      return tab ? readPosts(token, id, tab) : [];
     });
     if (list) {
       await publish(h, list, true);
-      if (!quiet) say(`☁️ ${t('Loaded {n} posts of @{handle} from tab {tab}', { n: list.length, handle: h, tab: tabOf(h) })}`);
+      if (!quiet) say(`☁️ ${missing ? t('@{handle}: no tab in the sheet yet, it appears with the first stored post', { handle: h }) : t('Loaded {n} posts of @{handle} from tab {tab}', { n: list.length, handle: h, tab: tabOf(h) })}`);
     }
     return list;
   }, [withSheet, publish, say]);
@@ -409,7 +412,7 @@ export function App() {
 
   const seenRun = useRef('');
   useEffect(() => {
-    const last = runs.filter((r) => r.handle === handleRef.current && r.finished_at).sort((a, b) => (a.finished_at < b.finished_at ? 1 : -1))[0];
+    const last = runs.filter((r) => sameHandle(r.handle, handleRef.current) && r.finished_at).sort((a, b) => (a.finished_at < b.finished_at ? 1 : -1))[0];
     if (!last || last.run_id === seenRun.current) return;
     seenRun.current = last.run_id;
     // a userscript older than 2.5.0 leaves no mark per batch: the end of its run is the only sign
@@ -536,7 +539,7 @@ export function App() {
     io.observe(el);
     return () => io.disconnect();
   }, [feed.length, shown]);
-  const lastRun = runs.filter((r) => r.handle === handle).sort((a, b) => (a.finished_at < b.finished_at ? 1 : -1))[0];
+  const lastRun = runs.filter((r) => sameHandle(r.handle, handle)).sort((a, b) => (a.finished_at < b.finished_at ? 1 : -1))[0];
   const exportCsv = () => download(exportName(handle, 'csv', new Date()), toCsv(feed), 'text/csv');
   const exportJson = () => download(exportName(handle, 'json', new Date()), JSON.stringify({ posts: feed }, null, 2), 'application/json');
 

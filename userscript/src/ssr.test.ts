@@ -32,6 +32,10 @@ const script = (v: unknown, n: number) => `<script nonce="n">($R=>$R[35].next($R
 const html = `<!doctype html><html><head><script>var a = "{\\"data\\" is not closed";</script></head><body><div id="react-root"></div>${script(user, 40)}${script(timeline, 43)}</body></html>`;
 
 describe('ssrPayloads', () => {
+  test('a backslash of the text before an x41 stays, the serializer\'s own \\x3C is read', () => {
+    const value = { data: { text: 'type \\x41 and <b>' } };
+    expect(ssrPayloads(`<script>v=${literal(value)}</script>`)).toEqual([value]);
+  });
   test('finds every GraphQL answer rendered into the page, a broken literal is skipped', () => {
     const found = ssrPayloads(html);
     expect(found).toEqual([user, timeline]);

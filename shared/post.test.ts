@@ -122,7 +122,7 @@ describe('x dates and profile paths', () => {
     expect(handleFromPath('/ElonMusk')).toBe('ElonMusk');
     expect(handleFromPath('/elonmusk/with_replies')).toBe('elonmusk');
     expect(handleFromPath('/Home')).toBeNull();
-    expect(sameHandle('I_Am_The_ICT', 'i_am_the_ict')).toBe(true);
+    expect(sameHandle('Demo_User', 'demo_user')).toBe(true);
     expect(handleFromPath('/elonmusk/media/')).toBe('elonmusk');
     expect(handleFromPath('/home')).toBeNull();
     expect(handleFromPath('/i/flow/login')).toBeNull();
@@ -134,7 +134,7 @@ describe('x dates and profile paths', () => {
 describe('sheet tab helpers', () => {
   test('tabOf, handleOfTab, quoteTab, rangeOf', () => {
     expect(tabOf('Elon_Musk')).toBe('X-Elon_Musk');
-    expect(findTab(['YT-x', 'X-i_am_the_ict'], 'X-I_Am_The_ICT')).toBe('X-i_am_the_ict');
+    expect(findTab(['YT-x', 'X-demo_user'], 'X-Demo_User')).toBe('X-demo_user');
     expect(findTab(['YT-x'], 'X-abc')).toBeUndefined();
     expect(handleOfTab('X-abc')).toBe('abc');
     expect(handleOfTab('YT-abc')).toBeNull();

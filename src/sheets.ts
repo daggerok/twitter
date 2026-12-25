@@ -31,6 +31,12 @@ export async function listTabs(token: string, id: string): Promise<{ title: stri
   return { title: m.properties?.title || '', tabs };
 }
 
+/** The title of an account's tab, whatever its case; undefined when the spreadsheet has none. Creates nothing. */
+export async function existingTab(token: string, id: string, wanted: string): Promise<string | undefined> {
+  const { tabs } = await listTabs(token, id);
+  return findTab(tabs.map((t) => t.title), wanted);
+}
+
 /** The tab of an account: an existing one is found whatever its case (and kept as it is, the userscript renames to X's case), else created. Returns the real title. */
 export async function ensureTab(token: string, id: string, wanted: string): Promise<string> {
   const { tabs } = await listTabs(token, id);
@@ -110,13 +116,6 @@ export async function writePostHidden(token: string, id: string, tab: string, po
   await googleFetch(`${API}/spreadsheets/${id}/values/${range(tab, `A1:${LAST_COL}1`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, token, {
     method: 'POST',
     body: JSON.stringify({ range: `${quoteTab(tab)}!A1:${LAST_COL}1`, majorDimension: 'ROWS', values: [toRow(post)] }),
-  });
-}
-
-export async function deleteTab(token: string, id: string, sheetId: number): Promise<void> {
-  await googleFetch(`${API}/spreadsheets/${id}:batchUpdate`, token, {
-    method: 'POST',
-    body: JSON.stringify({ requests: [{ deleteSheet: { sheetId } }] }),
   });
 }
 

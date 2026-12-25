@@ -120,7 +120,11 @@ export function applyTable(posts: Post[], s: TableState, fmtDate: (iso: string) 
 
 export const hasFilters = (s: TableState): boolean => s.media.length > 0 || s.types.length > 0 || COLS.some((c) => s.filters[c].trim() !== '');
 
-const csvCell = (v: string): string => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+// a spreadsheet program runs a cell that starts with = + - @ as a formula, and the text of a repost is a stranger's
+const csvCell = (raw: string): string => {
+  const v = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
+  return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+};
 
 export function toCsv(posts: Post[]): string {
   const lines = [Array.from(POST_HEADERS).join(',')];
