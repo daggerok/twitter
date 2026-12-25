@@ -97,8 +97,9 @@ export function setStatus(s: Status): void {
  * - `viewer`: the per-tab ids the viewer computed from the sheet (below every empty row); it wins over this script's own
  *   memory `own`, which only knows how far its last run got. A tab the sheet has no rows of is never answered with
  *   another tab's id: the first ＋ on Replies of an account whose posts are stored must read the replies down to the end
- * - `unfinished`: the id an earlier run on this tab was heading for when it was stopped, left the tab or failed. The
- *   posts it did store are the newest ones, so without it the next run would stop on them and never read the rest
+ * - `unfinished`: the id an earlier run on this tab was heading for and did not reach (stopped, left the tab, failed,
+ *   the browser tab closed; '0' for a read of the whole tab). The posts it did store are the newest ones, so without it
+ *   the next run would stop on them and never read the rest
  */
 export function pickFrontier(tab: ProfileTab, viewer: Partial<Record<ProfileTab, string>> | null | undefined, own: string, unfinished: string): string {
   const base = (viewer ? viewer[tab] : '') || own;
@@ -106,10 +107,20 @@ export function pickFrontier(tab: ProfileTab, viewer: Partial<Record<ProfileTab,
   return unfinished && compareIds(unfinished, base) < 0 ? unfinished : base;
 }
 
-/** What to remember after a run: nothing once it reached known posts or the end, else the id an incremental run was heading for. */
-export function unfinishedAfter(mode: RunMode, stop: StopReason, frontier: string, previous: string): string {
-  if (stop === 'caught_up' || stop === 'end_of_timeline') return '';
-  return mode === 'incremental' && frontier ? frontier : previous;
+/** The mark of a read with no frontier, which goes down to the end: '0' is below every post id. */
+export const WHOLE_TAB = '0';
+
+/** The id a read is heading for, what stays remembered while it has not got there. */
+const headingFor = (mode: RunMode, frontier: string): string => (mode === 'incremental' && frontier ? frontier : WHOLE_TAB);
+
+/**
+ * What stays remembered after a run ('' = nothing): a read with a frontier is finished only by reaching it. X can end a
+ * timeline early with no error card (a lost connection), so the end of the timeline finishes only a read of the whole tab.
+ */
+export function unfinishedAfter(mode: RunMode, stop: StopReason, frontier: string): string {
+  const target = headingFor(mode, frontier);
+  if (stop === 'caught_up' || (stop === 'end_of_timeline' && target === WHOLE_TAB)) return '';
+  return target;
 }
 
 /**
@@ -129,10 +140,18 @@ export function knownNewestId(handle: string, tab: ProfileTab): string {
   return pickFrontier(tab, meta && meta.newest, gmGet<string>(KEYS.seenTab(handle, tab), ''), gmGet<string>(KEYS.unfinished(handle, tab), ''));
 }
 
+/**
+ * Before the first scroll: the id the run is heading for. Written at once, because a closed browser tab never reaches
+ * `rememberRun` while the posts it already stored move the frontier up.
+ */
+export function markRun(handle: string, tab: ProfileTab, mode: RunMode, frontier: string): void {
+  gmSet(KEYS.unfinished(handle, tab), headingFor(mode, frontier));
+}
+
 /** After a run: the newest id seen, and the frontier the run did not reach (see `unfinishedAfter`). */
 export function rememberRun(handle: string, tab: ProfileTab, newestId: string, mode: RunMode, stop: StopReason, frontier: string): void {
   rememberNewestId(handle, tab, newestId);
-  const left = unfinishedAfter(mode, stop, frontier, gmGet<string>(KEYS.unfinished(handle, tab), ''));
+  const left = unfinishedAfter(mode, stop, frontier);
   if (left) gmSet(KEYS.unfinished(handle, tab), left); else gmDel(KEYS.unfinished(handle, tab));
 }
 

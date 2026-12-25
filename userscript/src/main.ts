@@ -22,7 +22,7 @@ import { loadSettings } from './settings';
 import { fetchSsrPayloads } from './ssr';
 import { openSettings } from './settings-ui';
 import { DirectWriter, loadCreds } from './sheets-gm';
-import { knownNewestId, recordRun, rememberRun, setStatus, sheetFrontier, Sink, unfinishedOf } from './sink';
+import { knownNewestId, markRun, recordRun, rememberRun, setStatus, sheetFrontier, Sink, unfinishedOf } from './sink';
 
 const VERSION = scriptVersion();
 const IS_X = /(^|\.)(x|twitter)\.com$/.test(location.hostname);
@@ -228,6 +228,7 @@ function onX(): void {
       }
     }
     const effectiveMode: RunMode = mode === 'incremental' && !newestId ? 'full' : mode;
+    markRun(handle, tab, effectiveMode, newestId);
     badge.setRunning(true);
 
     badge.setJsonAvailable(false);
