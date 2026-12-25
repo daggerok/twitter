@@ -1,8 +1,8 @@
 /// <reference types="bun" />
 /// <reference lib="esnext" />
-import { describe, expect, test } from 'bun:test';
+import { afterAll, describe, expect, test } from 'bun:test';
 import { samplePost } from '../../shared/post.test';
-import { pickFrontier, sheetFrontier, unfinishedAfter } from './sink';
+import { knownNewestId, markRun, pickFrontier, rememberRun, sheetFrontier, unfinishedAfter, unfinishedOf } from './sink';
 
 describe('where an incremental run stops', () => {
   test('the viewer\'s id of the tab wins, the own memory serves when the viewer has none', () => {
@@ -18,20 +18,68 @@ describe('where an incremental run stops', () => {
 
   test('a run that was stopped is finished by the next one', () => {
     // 120 new posts above 500, Stop after 40: the sheet's newest row is now 620, the next run still heads for 500
-    const left = unfinishedAfter('incremental', 'stopped', '500', '');
+    const left = unfinishedAfter('incremental', 'stopped', '500');
     expect(left).toBe('500');
     expect(pickFrontier('posts', { posts: '620', all: '620' }, '620', left)).toBe('500');
     // it gets there: nothing is left, the sheet's id is used again
-    expect(unfinishedAfter('incremental', 'caught_up', '500', left)).toBe('');
+    expect(unfinishedAfter('incremental', 'caught_up', '500')).toBe('');
     expect(pickFrontier('posts', { posts: '620', all: '620' }, '620', '')).toBe('620');
   });
 
-  test('left the tab or failed counts as unfinished, a stopped full run keeps what was left before, the end clears it', () => {
-    expect(unfinishedAfter('incremental', 'left_profile', '500', '')).toBe('500');
-    expect(unfinishedAfter('full', 'stopped', '', '500')).toBe('500');
-    expect(unfinishedAfter('full', 'end_of_timeline', '', '500')).toBe('');
+  test('left the tab or failed counts as unfinished, a stopped full read stays to be read whole', () => {
+    expect(unfinishedAfter('incremental', 'left_profile', '500')).toBe('500');
+    expect(unfinishedAfter('full', 'stopped', '')).toBe('0');
+    expect(unfinishedAfter('full', 'end_of_timeline', '')).toBe('');
     // a lower frontier from the sheet (a hole to refill) is never raised by the unfinished one
     expect(pickFrontier('posts', { posts: '300' }, '', '500')).toBe('300');
+  });
+});
+
+describe('an interrupted read is finished by the next one', () => {
+  const now = Date.parse('2026-11-28T12:00:00.000Z');
+  const rows = (...ids: string[]) => ids.map((id) => samplePost({ id, type: 'post', handle: 'demo', created_at: '2026-11-20T00:00:00.000Z' }));
+  const next = (...ids: string[]) => sheetFrontier('demo', 'posts', rows(...ids), unfinishedOf('demo', 'posts'), now);
+  const store = () => {
+    const values = new Map<string, unknown>();
+    Object.assign(globalThis, {
+      GM_getValue: (k: string) => values.get(k),
+      GM_setValue: (k: string, v: unknown) => { values.set(k, v); },
+      GM_deleteValue: (k: string) => { values.delete(k); },
+    });
+  };
+  afterAll(() => {
+    ['GM_getValue', 'GM_setValue', 'GM_deleteValue'].forEach((k) => { Reflect.deleteProperty(globalThis, k); });
+  });
+
+  test('the browser tab closed halfway: the next read still heads for the old frontier', () => {
+    store();
+    markRun('demo', 'posts', 'incremental', '500');
+    // no rememberRun: the tab is gone, the sheet's newest row is now 620
+    expect(next('620', '500')).toBe('500');
+    expect(knownNewestId('demo', 'posts')).toBe(''); // nothing known without the sheet or own memory: a full read
+  });
+
+  test('the first read stopped or closed halfway goes down to the end again, and then is done', () => {
+    store();
+    markRun('demo', 'posts', 'full', '');
+    expect(next('620', '610')).toBe('0');
+    rememberRun('demo', 'posts', '620', 'full', 'stopped', '');
+    expect(next('620', '610')).toBe('0');
+    expect(knownNewestId('demo', 'posts')).toBe('0');
+    markRun('demo', 'posts', 'incremental', '0');
+    rememberRun('demo', 'posts', '620', 'incremental', 'end_of_timeline', '0');
+    expect(next('620', '610')).toBe('620');
+  });
+
+  test('a timeline that ends before the frontier (connection lost) keeps the frontier', () => {
+    store();
+    markRun('demo', 'posts', 'incremental', '500');
+    rememberRun('demo', 'posts', '620', 'incremental', 'end_of_timeline', '500');
+    expect(next('620', '500')).toBe('500');
+    // reading everything again to the end takes the mark away
+    markRun('demo', 'posts', 'full', '');
+    rememberRun('demo', 'posts', '620', 'full', 'end_of_timeline', '');
+    expect(next('620', '500')).toBe('620');
   });
 });
 
