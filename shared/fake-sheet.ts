@@ -4,6 +4,9 @@ import { toRow, type Post } from './post';
 
 const letters = (s: string): number => s.split('').reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
 
+/** `'X-demo'!A1` -> `X-demo!A1` */
+const unquoted = (range: string): string => range.replace(/^'(.+)'!/, '$1!');
+
 export class FakeSheet {
   readonly tabs = new Map<string, string[][]>();
   /** Every range written, as the API got it. */
@@ -13,7 +16,8 @@ export class FakeSheet {
   row(tab: string, id: string): string[] | undefined { return (this.tabs.get(tab) || []).find((r) => r[0] === id); }
   ids(tab: string): string[] { return (this.tabs.get(tab) || []).slice(1).map((r) => r[0] || '').filter(Boolean); }
 
-  private put(range: string, values: string[][]): void {
+  private put(quoted: string, values: string[][]): void {
+    const range = unquoted(quoted);
     this.written.push(range);
     const m = /^(.+)!([A-Z]+)(\d+)/.exec(range);
     if (!m) throw new Error(`bad range ${range}`);
@@ -36,14 +40,14 @@ export class FakeSheet {
     }
     if (path === '/values:batchUpdate') { json.data.forEach((d: { range: string; values: string[][] }) => this.put(d.range, d.values)); return {}; }
     if (path.includes(':append')) {
-      const tab = json.range.split('!')[0] as string;
+      const tab = unquoted(json.range).split('!')[0];
       const first = (this.tabs.get(tab) || []).length + 1;
       this.put(`${tab}!A${first}`, json.values);
       return { updates: { updatedRange: `${tab}!A${first}:AA${first + json.values.length - 1}` } };
     }
     if (method === 'PUT') { this.put(json.range, json.values); return {}; }
     const read = /^\/values\/(.+)!A2:([A-Z]+)$/.exec(path);
-    if (method === 'GET' && read) return { values: (this.tabs.get(read[1]) || []).slice(1).map((r) => r.slice(0, letters(read[2]) + 1)) };
+    if (method === 'GET' && read) return { values: (this.tabs.get(read[1].replace(/^'(.+)'$/, '$1')) || []).slice(1).map((r) => r.slice(0, letters(read[2]) + 1)) };
     throw new Error(`not faked: ${method} ${path}`);
   }
 }
