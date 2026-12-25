@@ -180,6 +180,10 @@ function mediaOf(tweet: Obj): { media: Media[]; mediaUrls: string[] } {
   return { media, mediaUrls };
 }
 
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>' };
+/** X sends these three characters of a post's text as HTML entities; one pass, so a typed `&lt;` (sent as `&amp;lt;`) stays. */
+const unescapeText = (s: string): string => s.replace(/&(amp|lt|gt);/g, (_m, name: string) => ENTITIES[name]);
+
 function textOf(tweet: Obj): { text: string; links: string[] } {
   const note = get(tweet, 'note_tweet', 'note_tweet_results', 'result');
   const legacy = get(tweet, 'legacy');
@@ -189,7 +193,7 @@ function textOf(tweet: Obj): { text: string; links: string[] } {
   const range = arr(get(tweet, 'details', 'display_text_range'));
   const end = int(range[1]);
   const shown = detailsText && Array.isArray(get(tweet, 'media_entities2')) && arr(get(tweet, 'media_entities2')).length && end > 0 ? Array.from(detailsText).slice(0, end).join('') : detailsText;
-  const raw = noteText || shown || str(get(legacy, 'full_text'));
+  const raw = unescapeText(noteText || shown || str(get(legacy, 'full_text')));
   const urls = noteText ? arr(get(note, 'entity_set', 'urls')) : Array.isArray(get(tweet, 'url_entities')) ? arr(get(tweet, 'url_entities')) : arr(get(legacy, 'entities', 'urls'));
   const { text, links } = expandUrls(raw, urls);
   const { mediaUrls } = mediaOf(tweet);

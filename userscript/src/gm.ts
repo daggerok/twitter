@@ -107,7 +107,6 @@ export const KEYS = {
   status: 'xsync.status',
   watch: 'xsync.watch',
   meta: (handle: string) => `xsync.meta.${handle.toLowerCase()}`,
-  seen: (handle: string) => `xsync.seen.${handle.toLowerCase()}`,
   seenTab: (handle: string, tab: string) => `xsync.seen.${handle.toLowerCase()}.${tab}`,
   unfinished: (handle: string, tab: string) => `xsync.unfinished.${handle.toLowerCase()}.${tab}`,
 };

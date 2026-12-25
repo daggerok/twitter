@@ -35,6 +35,17 @@ const reading = async () => {
   expect(sheet.written.slice(-2)).toEqual([`${TAB}!A3:Y3`, `${TAB}!AA3:AA3`]);
 }));
 
+test('another pinned post read from x.com unpins the old row, writing only that cell; a plain record unpins nothing', async () => {
+  sheet.fill(TAB, [demo('1002'), demo('1001', { is_pinned: true })]);
+  const w = await reading();
+  await w.write([demo('1001', { source: 'graphql' }), demo('1002', { source: 'graphql' })]);
+  expect(sheet.row(TAB, '1001')?.[22]).toBe('TRUE');
+  await w.write([demo('1003', { is_pinned: true, source: 'graphql' })]);
+  expect(sheet.row(TAB, '1001')?.[22]).toBe('FALSE');
+  expect(sheet.row(TAB, '1003')?.[22]).toBe('TRUE');
+  expect(sheet.written).toContain(`${TAB}!W3`);
+});
+
 test('a new post gets its whole row, hidden included', async () => {
   sheet.fill(TAB, [demo('1001')]);
   const w = await reading();

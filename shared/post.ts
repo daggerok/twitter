@@ -258,12 +258,22 @@ export function mergeOne(old: Post, p: Post): Post {
 }
 
 /**
+ * A profile has one pinned post, so a fresh capture of one (read from x.com, not from a file) unpins the older rows of
+ * that account. A post met without the mark tells nothing: the usual record of a still pinned post has none.
+ */
+export function unpinned(row: Post, captured: Post[]): boolean {
+  if (!row.is_pinned) return false;
+  const pins = captured.filter((p) => p.is_pinned && p.source && sameHandle(p.handle, row.handle));
+  return pins.length > 0 && !pins.some((p) => p.id === row.id);
+}
+
+/**
  * Merge captured posts into the stored list: a known id keeps its first_seen_at and takes the fresh
  * counts, text and last_seen_at; a new id is added. Returns the merged list newest first and the counts.
  */
 export function mergePosts(stored: Post[], captured: Post[]): { posts: Post[]; inserted: number; updated: number } {
   const byId = new Map<string, Post>();
-  stored.forEach((p) => byId.set(p.id, p));
+  stored.forEach((p) => byId.set(p.id, unpinned(p, captured) ? { ...p, is_pinned: false } : p));
   let inserted = 0;
   let updated = 0;
   captured.forEach((p) => {
@@ -308,7 +318,7 @@ export function handleFromPath(pathname: string): string | null {
   return m[1];
 }
 
-/** X handles are case-insensitive: `I_Am_The_ICT` and `i_am_the_ict` are one account. */
+/** X handles are case-insensitive: `Demo_User` and `demo_user` are one account. */
 export const sameHandle = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
 const RESERVED = new Set([
@@ -320,7 +330,7 @@ const RESERVED = new Set([
 // ---- the sheet tab of an account (used by the viewer and by the userscript's direct writes) ----
 
 export const TAB_PREFIX = 'X-';
-/** The tab name keeps the handle's case as X shows it (`X-I_Am_The_ICT`); tabs are looked up case-insensitively (findTab). */
+/** The tab name keeps the handle's case as X shows it (`X-Demo_User`); tabs are looked up case-insensitively (findTab). */
 export const tabOf = (handle: string): string => `${TAB_PREFIX}${handle.replace(/[^A-Za-z0-9_]/g, '_').slice(0, 80)}`;
 /** The existing tab for a wanted name, whatever its case; undefined when there is none. */
 export const findTab = (titles: string[], wanted: string): string | undefined => titles.find((t) => t.toLowerCase() === wanted.toLowerCase());
