@@ -28,6 +28,7 @@ import { quietPointerFocus } from '../app/focus';
 import { errorText, fmtDate } from '../app/format';
 import { locale, t } from '../app/i18n';
 import { cachePosts, cleanHandle, exportName, isHandle, loadCachedPosts } from '../app/posts';
+import { dropHidden, flushPending, keepHidden, keepPosts, pendingHandles, pendingOf, withPending } from '../app/pending';
 import { PANEL_LOG_KEY, PANEL_SETUP_KEY } from '../app/reset';
 import { autoOpen, laterThisSession, saidLater, setupDone, setupState, showRocket, type SetupState } from '../app/setup';
 import { CURRENT_KEY, FILTERS_KEY, lsGet, lsJson, lsSet, SCALE_KEY } from '../app/storage';
@@ -37,7 +38,7 @@ import { ackBatches, askRead, connectBridge, sendMeta, stopWatch, type Batch, ty
 import { applyTable, postsFromJson, toCsv, type TableState } from '../filters';
 import { fetchEmail, GoogleSession } from '../gis';
 import { useTheme } from './useTheme';
-import { createSpreadsheet, ensureTab, handleOfTab, listTabs, readPosts, spreadsheetId, tabOf, writePostRow, writePosts } from '../sheets';
+import { createSpreadsheet, ensureTab, handleOfTab, listTabs, readPosts, spreadsheetId, tabOf, writeHidden, writePostHidden, writePosts } from '../sheets';
 import { Feed } from './Feed';
 import { Lightbox, type LightboxItem } from './Lightbox';
 import { LogConsole, type LogLine } from './LogConsole';
@@ -92,6 +93,7 @@ export function App() {
   handleRef.current = handle;
   const session = useRef(new GoogleSession(() => cfgRef.current.clientId, () => cfgRef.current.lastAccountEmail));
   const storing = useRef(false);
+  const lane = useRef<Promise<void>>(Promise.resolve()); // the last sheet operation asked for (withSheet)
   const fileInput = useRef<HTMLInputElement>(null);
   const sentinel = useRef<HTMLTableRowElement>(null);
 
@@ -169,6 +171,11 @@ export function App() {
   const withSheet = useCallback(async <T,>(label: string, op: (token: string, id: string) => Promise<T>): Promise<T | null> => {
     const id = spreadsheetId(cfgRef.current.spreadsheetId);
     if (!id) { setError(t('Paste the spreadsheet url in Settings first')); lsSet(PANEL_SETUP_KEY, 'open'); setShowSettings(true); return null; }
+    // one sheet operation at a time: a store rewrites the whole tab from the rows it read, a second one in between would be lost
+    const before = lane.current;
+    let done = () => { /* set by the promise below */ };
+    lane.current = new Promise<void>((resolve) => { done = resolve; });
+    await before;
     setBusy(label);
     try {
       const r = await session.current.run((token) => op(token, id));
@@ -181,15 +188,17 @@ export function App() {
       return null;
     } finally {
       setBusy('');
+      done();
     }
   }, [say]);
 
-  /** Posts of an account after a read or a write: cached, shown when it is the current one, newest id to the userscript. */
+  /** Posts of an account after a read or a write: with what still waits for the sheet (src/app/pending.ts), cached, shown when it is the current one, newest id to the userscript. */
   const publish = useCallback((h: string, own: Post[], sheet: boolean) => {
     const list = own.filter((p) => sameHandle(p.handle, h)); // rows of another author (a leak of older userscripts) stay out of the feed
-    cachePosts(h, list);
+    const all = withPending(list, pendingOf(h));
+    cachePosts(h, all);
     sendMeta(h, newestIds(list), list.length);
-    if (sameHandle(h, handleRef.current)) { setPosts(list); setFromSheet(sheet); }
+    if (sameHandle(h, handleRef.current)) { setPosts(all); setFromSheet(sheet); }
   }, []);
 
   /** The handle in the toolbar field; an invalid one shows an error and gives null. */
@@ -217,14 +226,43 @@ export function App() {
     return list;
   }, [withSheet, publish, say]);
 
+  /** Captured posts (userscript batches or a JSON import) merged into the tab of their account. */
+  const storePosts = useCallback(async (h: string, captured: Post[]): Promise<boolean> => {
+    const r = await withSheet(t('Storing {n} posts of @{handle}', { n: captured.length, handle: h }), async (token, id) => {
+      const tab = await ensureTab(token, id, tabOf(h));
+      const stored = await readPosts(token, id, tab);
+      const merged = mergePosts(stored.filter((p) => sameHandle(p.handle, h)), captured.filter((p) => sameHandle(p.handle, h)));
+      await writePosts(token, id, tab, merged.posts);
+      return merged;
+    });
+    if (!r) return false;
+    publish(h, r.posts, true);
+    say(`☁️ ${t('@{handle}: {inserted} new, {updated} updated, {total} in tab {tab}', { handle: h, inserted: r.inserted, updated: r.updated, total: r.posts.length, tab: tabOf(h) })}`);
+    return true;
+  }, [withSheet, publish, say]);
+
+  /** Posts imported and 🙈 marks set without a connection go to the tab of their account; what fails keeps waiting. */
+  const storePending = useCallback((h: string): Promise<boolean> => flushPending(h, {
+    store: storePosts,
+    hide: async (handle, marks) => {
+      const n = Object.keys(marks).length;
+      const ok = await withSheet(t('Storing {n} 🙈 marks of @{handle}', { n, handle }), async (token, id) => {
+        await writeHidden(token, id, await ensureTab(token, id, tabOf(handle)), marks);
+        return true;
+      });
+      if (ok) say(`🙈 ${t('@{handle}: {n} marks set before are in the sheet now', { handle, n })}`);
+      return !!ok;
+    },
+  }), [storePosts, withSheet, say]);
+
   /** Enter or ↻: show the stored posts of the handle in the field; gives the handle, null when the field holds none. */
   const load = useCallback(async (): Promise<string | null> => {
     const h = readField();
     if (!h) return null;
-    if (connected && sid) await loadFromSheet(h);
+    if (connected && sid) { await storePending(h); await loadFromSheet(h); }
     else say(`💾 ${t('@{handle}: {n} posts from the local copy (connect Google for the sheet)', { handle: h, n: loadCachedPosts(h).length })}`);
     return h;
-  }, [readField, connected, sid, loadFromSheet, say]);
+  }, [readField, connected, sid, storePending, loadFromSheet, say]);
 
   // ↻ only (never on load or Enter): after the reread, an open x.com tab of the profile is asked to read it
   // (shared/command.ts). The script on this page answers at once; an accepted ask is taken when a running status of
@@ -265,21 +303,6 @@ export function App() {
   const onStatusRef = useRef(onStatus);
   onStatusRef.current = onStatus;
   useEffect(() => () => forgetAsk(), []);
-
-  /** Captured posts (userscript batches or a JSON import) merged into the tab of their account. */
-  const storePosts = useCallback(async (h: string, captured: Post[]): Promise<boolean> => {
-    const r = await withSheet(t('Storing {n} posts of @{handle}', { n: captured.length, handle: h }), async (token, id) => {
-      const tab = await ensureTab(token, id, tabOf(h));
-      const stored = await readPosts(token, id, tab);
-      const merged = mergePosts(stored.filter((p) => sameHandle(p.handle, h)), captured.filter((p) => sameHandle(p.handle, h)));
-      await writePosts(token, id, tab, merged.posts);
-      return merged;
-    });
-    if (!r) return false;
-    publish(h, r.posts, true);
-    say(`☁️ ${t('@{handle}: {inserted} new, {updated} updated, {total} in tab {tab}', { handle: h, inserted: r.inserted, updated: r.updated, total: r.posts.length, tab: tabOf(h) })}`);
-    return true;
-  }, [withSheet, publish, say]);
 
   useEffect(() => { const t = window.setTimeout(() => setSettled(true), 2500); return () => window.clearTimeout(t); }, []);
   useEffect(() => {
@@ -362,9 +385,14 @@ export function App() {
     if (outboxCount && canStore) void storeOutbox();
   }, [outboxCount, canStore, storeOutbox]);
 
-  // after a connect, the current account comes from its tab
+  // after a connect, first what waited for it goes to the sheet, then the current account comes from its tab
   useEffect(() => {
-    if (connected && sid && handle && !fromSheet) void loadFromSheet(handle, true);
+    if (!connected || !sid) return;
+    void (async () => {
+      const waiting = pendingHandles();
+      for (let i = 0; i < waiting.length; i += 1) if (!await storePending(waiting[i])) break;
+      if (handleRef.current && !fromSheet) await loadFromSheet(handleRef.current, true);
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected, sid]);
 
@@ -418,10 +446,12 @@ export function App() {
       const entries = Array.from(byHandle.entries());
       for (let i = 0; i < entries.length; i += 1) {
         const [h, items] = entries[i];
-        if (canStore) await storePosts(h, items);
-        else {
-          const merged = mergePosts(loadCachedPosts(h), items);
-          publish(h, merged.posts, false);
+        if (canStore && await storePosts(h, items)) continue;
+        const kept = keepPosts(h, items);
+        const merged = mergePosts(loadCachedPosts(h), items);
+        publish(h, merged.posts, false);
+        if (!kept) setError(t('This browser has no room to keep the import of @{handle}: connect Google, then import the file again', { handle: h }));
+        else if (!canStore) {
           say(`💾 ${t('@{handle}: {inserted} new kept locally (connect Google to store them)', { handle: h, inserted: merged.inserted })}`);
         }
       }
@@ -432,15 +462,23 @@ export function App() {
     }
   }, [canStore, storePosts, publish, say]);
 
-  /** The crossed eye: hide a post from the feed (or bring it back); its row is rewritten in the sheet, the rest untouched. */
+  /** The crossed eye: hide a post from the feed (or bring it back); only its `hidden` cell is written, the rest untouched. */
   const toggleHidden = useCallback(async (post: Post) => {
     const next = { ...post, hidden: !post.hidden };
     const list = posts.map((p) => (p.id === post.id ? next : p));
     setPosts(list);
-    cachePosts(handleRef.current, list);
-    if (!connected || !sid) { say(next.hidden ? t('🙈 Hidden locally: connect Google to keep it in the sheet') : t('👁 Visible again locally: connect Google to keep it in the sheet')); return; }
-    const ok = await withSheet(next.hidden ? t('Hiding post {id}', { id: post.id }) : t('Showing post {id}', { id: post.id }), async (token, id) => { const tab = await ensureTab(token, id, tabOf(handleRef.current)); await writePostRow(token, id, tab, next); return true; });
-    if (ok) say(next.hidden ? t('🙈 Hidden: {url}', { url: post.url }) : t('👁 Visible again: {url}', { url: post.url }));
+    const h = handleRef.current;
+    cachePosts(h, list);
+    const kept = keepHidden(h, post.id, next.hidden); // until the sheet has it
+    if (!connected || !sid) {
+      if (!kept) { setError(t('This browser has no room to keep the mark: connect Google first')); return; }
+      say(next.hidden ? t('🙈 Hidden locally: connect Google to keep it in the sheet') : t('👁 Visible again locally: connect Google to keep it in the sheet'));
+      return;
+    }
+    const ok = await withSheet(next.hidden ? t('Hiding post {id}', { id: post.id }) : t('Showing post {id}', { id: post.id }), async (token, id) => { await writePostHidden(token, id, await ensureTab(token, id, tabOf(h)), next); return true; });
+    if (!ok) return;
+    dropHidden(h, { [post.id]: next.hidden });
+    say(next.hidden ? t('🙈 Hidden: {url}', { url: post.url }) : t('👁 Visible again: {url}', { url: post.url }));
   }, [posts, connected, sid, withSheet, say]);
 
   // ---- feed (the table, its column filters and sorting: ./Feed.tsx) ----
