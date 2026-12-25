@@ -2,9 +2,11 @@
 // ---- feed (column filters and sorting, the youtube table) ----
 import * as React from 'react';
 import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import { createPortal } from 'react-dom';
 import type { Post } from '../../shared/post';
 import { COLS, EMPTY_TABLE, hasFilters, listAll, listState, MEDIA_KINDS, TYPE_KINDS, type ColKey, type MediaKind, type TableState, type TypeKind } from '../filters';
 import { t } from '../app/i18n';
+import { watchScrollFade } from '../app/scroll-fade';
 import type { LightboxItem } from './Lightbox';
 import { PostRow } from './PostRow';
 
@@ -17,10 +19,12 @@ export function Feed({ feed, posts, reading, busy, shown, table, setTable, scale
   // the Type and Media dropdowns are fixed-positioned (the table wrapper would clip them); one is open at a time
   const [dd, setDd] = useState<{ col: 'type' | 'media'; x: number; y: number } | null>(null);
   const ddRef = useRef<HTMLDetailsElement>(null);
+  // drawn into <body>: the table fades at its edges (scroll-fade.ts), and a mask cuts even a fixed box inside it
+  const ddPanel = useRef<HTMLDivElement>(null);
   // a click anywhere else, or Escape, closes the open dropdown
   useEffect(() => {
     if (!dd) return undefined;
-    const away = (e: MouseEvent) => { const el = ddRef.current; if (el && e.target instanceof Node && !el.contains(e.target)) el.open = false; };
+    const away = (e: MouseEvent) => { const el = ddRef.current; if (el && e.target instanceof Node && !el.contains(e.target) && !ddPanel.current?.contains(e.target)) el.open = false; };
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && ddRef.current) ddRef.current.open = false; };
     document.addEventListener('mousedown', away, true);
     document.addEventListener('keydown', esc);
@@ -54,7 +58,7 @@ export function Feed({ feed, posts, reading, busy, shown, table, setTable, scale
       </div>
       <div className="flex-1 min-h-0 flex flex-col p-4 space-y-4">
       {(
-        <div className="flex-1 min-h-0 overflow-auto themed-scroll -mx-4">
+        <div ref={watchScrollFade} className="flex-1 min-h-0 overflow-auto themed-scroll -mx-4">
           <table className="w-full text-left border-collapse" style={{ fontSize: `${Math.round(14 * scale)}px` }}>
             <thead>
               <tr className="text-slate-500 dark:text-slate-400">
@@ -84,7 +88,7 @@ export function Feed({ feed, posts, reading, busy, shown, table, setTable, scale
                             return (
                               <details ref={open ? ddRef : undefined} className="setup block w-full" data-dd={col} {...{ [`data-${col}-dd`]: true }} onToggle={(e) => { const el = e.currentTarget; if (el.open) { document.querySelectorAll<HTMLDetailsElement>('details[data-dd]').forEach((o) => { if (o !== el) o.open = false; }); const r = el.getBoundingClientRect(); setDd({ col, x: r.left, y: r.bottom + 4 }); } else setDd((d) => (d?.col === col ? null : d)); }}>
                                 <summary className={`filter-inp dd-sum ${ticked.length ? 'text-emerald-600 dark:text-emerald-400 border-emerald-400' : ''}`} title={help}>{ticked.length ? ticked.join(' ') : t('Filter…')} <span className="float-right">▾</span></summary>
-                                <div className="fixed z-50 card p-2 shadow-xl min-w-52 space-y-1 normal-case tracking-normal font-normal" style={{ left: open ? dd.x : 0, top: open ? dd.y : 0, fontSize: `${Math.round(12 * scale)}px` }}>
+                                {open && createPortal(<div ref={ddPanel} className="fixed z-50 card p-2 shadow-xl min-w-52 space-y-1 normal-case tracking-normal font-normal" style={{ left: dd.x, top: dd.y, fontSize: `${Math.round(12 * scale)}px` }}>
                                   {kinds.map((m) => (
                                     <label key={m.key} className="flex items-center gap-2 cursor-pointer whitespace-nowrap"><input type="checkbox" checked={ticked.includes(m.key)} onChange={() => toggle(m.key)} {...{ [`data-${col}-kind`]: m.key }} /> {t(m.label)}</label>
                                   ))}
@@ -92,7 +96,7 @@ export function Feed({ feed, posts, reading, busy, shown, table, setTable, scale
                                     <button type="button" className="btn sm flex-1 justify-center" onClick={() => pick(listAll(kinds))} disabled={allDisabled} data-list-all>{t('All')}</button>
                                     <button type="button" className="btn sm flex-1 justify-center" onClick={() => pick([])} disabled={noneDisabled} data-list-none>{t('None')}</button>
                                   </div>
-                                </div>
+                                </div>, document.body)}
                               </details>
                             );
                           })()}

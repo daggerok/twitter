@@ -41,6 +41,7 @@ import { useTheme } from './useTheme';
 import { createSpreadsheet, ensureTab, existingTab, handleOfTab, listTabs, readPosts, spreadsheetId, tabOf, writeHidden, writePostHidden, writePosts } from '../sheets';
 import { Feed } from './Feed';
 import { Lightbox, type LightboxItem } from './Lightbox';
+import { watchScrollFade } from '../app/scroll-fade';
 import { LogConsole, type LogLine } from './LogConsole';
 import { Notices } from './Notices';
 import { Rich } from './Rich';
@@ -587,7 +588,7 @@ export function App() {
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 flex flex-col px-4 overflow-y-auto themed-scroll">
+      <div ref={watchScrollFade} className="flex-1 min-h-0 flex flex-col px-4 overflow-y-auto themed-scroll">
         {/* settings slide open at the top of the scrolling area, right under the toolbar */}
         {/* the full reset signs out with no state change: a re-render would save the config again before the reload */}
         <SlidePanel id="settings-wrap" open={showSettings} title={`⚙️ ${t('Settings')}`} onClose={closeSettings} tools={<SettingsResets onDisconnect={() => session.current.disconnect()} />}>

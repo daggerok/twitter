@@ -213,3 +213,32 @@ input[type=range].scale-slider::-moz-range-thumb{width:14px;height:14px;border-r
 .dark .notice-close{color:#94a3b8}
 .dark .notice-close:hover{color:#fff}
 @media (prefers-reduced-motion:reduce){.notice{animation:none;transition:none}}
+
+/* scroll edge fade (scroll-fade.ts, workspace pattern scroll-edge-fade, owner 2026-12-25): content fades out where it
+   scrolls under a still edge. A box that scrolls is masked itself; the head stuck in it (--stuck-head) and its own
+   scrollbars (--stuck-foot, --bar-w) stay sharp. No border or background on the box: they would fade too */
+@property --fade-top { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fade-bottom { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --stuck-head { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --stuck-foot { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --bar-w { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@media screen {
+  [data-scroll-fade] { transition: --fade-top .25s ease-out, --fade-bottom .25s ease-out; }
+  [data-scroll-fade][data-under] { --fade-top: 1rem; }
+  [data-scroll-fade][data-more] { --fade-bottom: 1rem; }
+  [data-scroll-fade][data-under], [data-scroll-fade][data-more] {
+    --fade-mask: linear-gradient(to bottom, #000 var(--stuck-head), transparent var(--stuck-head), #000 calc(var(--stuck-head) + var(--fade-top)), #000 calc(100% - var(--stuck-foot) - var(--fade-bottom)), transparent calc(100% - var(--stuck-foot)), #000 calc(100% - var(--stuck-foot))), linear-gradient(#000, #000) right / var(--bar-w) 100% no-repeat;
+    -webkit-mask: var(--fade-mask);
+    mask: var(--fade-mask);
+  }
+  /* the page itself: a strip of its colour (--page-bg, set by the app) under the sticky panel and above the fixed footer */
+  [data-page-fade], [data-page-foot] { --halo: 1rem; }
+  [data-page-fade]::after, [data-page-foot]::before { content: ''; position: absolute; left: 0; right: 0; height: var(--halo); pointer-events: none; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); background: color-mix(in srgb, var(--page-bg) 70%, transparent); opacity: 0; transition: opacity .25s ease-out; }
+  [data-page-fade]::after { top: 100%; z-index: -1; -webkit-mask-image: linear-gradient(to bottom, #000, transparent); mask-image: linear-gradient(to bottom, #000, transparent); }
+  [data-page-foot]::before { bottom: 100%; -webkit-mask-image: linear-gradient(to top, #000, transparent); mask-image: linear-gradient(to top, #000, transparent); }
+  [data-page-fade][data-under]::after, [data-page-foot][data-more]::before { opacity: 1; }
+}
+@media screen and (min-width: 1024px) { [data-page-fade], [data-page-foot] { --halo: 1.5rem; } }
+@media (prefers-reduced-motion: reduce) { [data-scroll-fade], [data-page-fade]::after, [data-page-foot]::before { transition: none; } }
+:root { --page-bg: #f8fafc; }
+.dark { --page-bg: #020617; }
