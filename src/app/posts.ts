@@ -4,7 +4,7 @@ import type { Post } from '../../shared/post';
 import { lsJson, lsSet, postsKey } from './storage';
 
 export const loadCachedPosts = (handle: string): Post[] => lsJson<Post[]>(postsKey(handle), []);
-export const cachePosts = (handle: string, posts: Post[]): void => lsSet(postsKey(handle), JSON.stringify(posts));
+export const cachePosts = (handle: string, posts: Post[]): void => { lsSet(postsKey(handle), JSON.stringify(posts)); };
 
 export const cleanHandle = (s: string): string => s.trim().replace(/^@/, '').replace(/^https?:\/\/(x|twitter)\.com\//i, '').split(/[/?#]/)[0];
 export const isHandle = (s: string): boolean => /^[A-Za-z0-9_]{1,15}$/.test(s);

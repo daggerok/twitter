@@ -60,6 +60,9 @@ export function columnLetter(n: number): string {
   return s;
 }
 export const LAST_COL = columnLetter(POST_HEADERS.length);
+const HIDDEN_AT = POST_HEADERS.indexOf('hidden');
+/** The column of the owner's 🙈 marks: only the viewer writes it into a row that exists. */
+export const HIDDEN_COL = columnLetter(HIDDEN_AT + 1);
 
 export const POST_TYPES: PostType[] = ['post', 'reply', 'repost', 'quote'];
 
@@ -77,6 +80,15 @@ export function toRow(p: Post): string[] {
     clampCell(JSON.stringify(p.media)), clampCell(JSON.stringify(p.links)),
     String(p.likes), String(p.reposts), String(p.replies), String(p.quotes), String(p.bookmarks), String(p.views),
     p.is_pinned ? 'TRUE' : 'FALSE', p.first_seen_at, p.last_seen_at, p.hidden ? 'TRUE' : 'FALSE', clampCell(p.in_reply_to_text),
+  ];
+}
+
+/** The cells of a known row `n` around `hidden`: a read that rewrites the row never undoes a mark set since it read the tab. */
+export function rowAroundHidden(p: Post, n: number): { cells: string; values: string[] }[] {
+  const row = toRow(p);
+  return [
+    { cells: `A${n}:${columnLetter(HIDDEN_AT)}${n}`, values: row.slice(0, HIDDEN_AT) },
+    { cells: `${columnLetter(HIDDEN_AT + 2)}${n}:${LAST_COL}${n}`, values: row.slice(HIDDEN_AT + 1) },
   ];
 }
 

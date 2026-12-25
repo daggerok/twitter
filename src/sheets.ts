@@ -4,7 +4,7 @@
 // One tab per account: `X-<handle>`, header row = POST_HEADERS, one row per post, newest first.
 // Writes are "overwrite rows 2..n+1, then clear the tail" so a failed PUT leaves the old rows in place.
 // =========================================================================
-import { findTab, fromRow, LAST_COL, POST_HEADERS, quoteTab, rangeOf as range, toRow, type Post } from '../shared/post';
+import { findTab, fromRow, HIDDEN_COL, LAST_COL, POST_HEADERS, quoteTab, rangeOf as range, toRow, type Post } from '../shared/post';
 import { googleFetch } from './gis';
 
 export { handleOfTab, tabOf, TAB_PREFIX } from '../shared/post';
@@ -84,22 +84,32 @@ export async function writePosts(token: string, id: string, tab: string, posts: 
   }
 }
 
-/** One post changed in the viewer (hidden): rewrite only its row, found by the id column, or append it. Other rows stay. */
-export async function writePostRow(token: string, id: string, tab: string, post: Post): Promise<void> {
+/** The 🙈 marks (post id -> hidden) into the `hidden` cells of their rows, nothing else of a row; gives the ids the tab has no row for. */
+export async function writeHidden(token: string, id: string, tab: string, marks: Record<string, boolean>): Promise<string[]> {
   const r = await googleFetch<{ values?: unknown[][] }>(`${API}/spreadsheets/${id}/values/${range(tab, 'A2:A')}`, token);
-  const index = (r.values || []).findIndex((cells) => String(cells && cells[0] !== undefined ? cells[0] : '') === post.id);
-  const row = toRow(post);
-  if (index === -1) {
-    await googleFetch(`${API}/spreadsheets/${id}/values/${range(tab, `A1:${LAST_COL}1`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, token, {
+  const rowOf = new Map<string, number>();
+  (r.values || []).forEach((cells, i) => {
+    const postId = String(cells && cells[0] !== undefined ? cells[0] : '').trim();
+    if (postId && !rowOf.has(postId)) rowOf.set(postId, i + 2);
+  });
+  const ids = Object.keys(marks);
+  const found = ids.filter((x) => rowOf.has(x));
+  if (found.length) {
+    await googleFetch(`${API}/spreadsheets/${id}/values:batchUpdate`, token, {
       method: 'POST',
-      body: JSON.stringify({ range: `${quoteTab(tab)}!A1:${LAST_COL}1`, majorDimension: 'ROWS', values: [row] }),
+      body: JSON.stringify({ valueInputOption: 'RAW', data: found.map((x) => ({ range: `${quoteTab(tab)}!${HIDDEN_COL}${rowOf.get(x)}`, majorDimension: 'ROWS', values: [[marks[x] ? 'TRUE' : 'FALSE']] })) }),
     });
-    return;
   }
-  const cells = `A${index + 2}:${LAST_COL}${index + 2}`;
-  await googleFetch(`${API}/spreadsheets/${id}/values/${range(tab, cells)}?valueInputOption=RAW`, token, {
-    method: 'PUT',
-    body: JSON.stringify({ range: `${quoteTab(tab)}!${cells}`, majorDimension: 'ROWS', values: [row] }),
+  return ids.filter((x) => !rowOf.has(x));
+}
+
+/** One post hidden or shown in the viewer: only its `hidden` cell is written (the viewer's copy of the counts may be old); a post the tab lacks is appended. */
+export async function writePostHidden(token: string, id: string, tab: string, post: Post): Promise<void> {
+  const missing = await writeHidden(token, id, tab, { [post.id]: post.hidden });
+  if (!missing.length) return;
+  await googleFetch(`${API}/spreadsheets/${id}/values/${range(tab, `A1:${LAST_COL}1`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, token, {
+    method: 'POST',
+    body: JSON.stringify({ range: `${quoteTab(tab)}!A1:${LAST_COL}1`, majorDimension: 'ROWS', values: [toRow(post)] }),
   });
 }
 

@@ -3,10 +3,10 @@
 // Direct writes from x.com to the Google Sheet with the token the viewer shared (Tampermonkey storage,
 // key xsync.google, put there by the viewer page through the DOM, see bridge.ts). Sheets API v4 over
 // GM_xmlhttpRequest. The tab is read once per run (id -> row), new posts are appended, known posts have
-// their row rewritten (counts, last_seen_at; first_seen_at kept). The viewer's full sorted rewrite happens
+// their row rewritten (counts, last_seen_at; first_seen_at kept) except `hidden`: that cell belongs to the viewer. The viewer's full sorted rewrite happens
 // on its next merge; here the order of the tab does not matter, the viewer sorts.
 // =========================================================================
-import { findTab, firstRowOfRange, fromRow, isCredsFresh, LAST_COL, mergePosts, POST_HEADERS, quoteTab, rangeOf, tabOf, toRow, type GoogleCreds, type Post } from '../../shared/post';
+import { findTab, firstRowOfRange, fromRow, isCredsFresh, LAST_COL, mergePosts, POST_HEADERS, quoteTab, rangeOf, rowAroundHidden, tabOf, toRow, type GoogleCreds, type Post } from '../../shared/post';
 import { gmGet, gmRequest, GOOGLE_KEY, hasGmRequest } from './gm';
 
 const API = 'https://sheets.googleapis.com/v4';
@@ -82,6 +82,7 @@ export class DirectWriter {
     if (!posts.length) return { inserted: 0, updated: 0 };
     const id = this.creds.spreadsheetId;
     const updates: { range: string; values: string[][] }[] = [];
+    let updated = 0;
     const fresh: Post[] = [];
     const seen = new Set<string>();
     posts.forEach((p) => {
@@ -91,7 +92,8 @@ export class DirectWriter {
       if (known) {
         const merged = mergePosts([known.post], [p]).posts[0];
         known.post = merged;
-        updates.push({ range: `${quoteTab(this.tab)}!A${known.row}:${LAST_COL}${known.row}`, values: [toRow(merged)] });
+        rowAroundHidden(merged, known.row).forEach((c) => updates.push({ range: `${quoteTab(this.tab)}!${c.cells}`, values: [c.values] }));
+        updated += 1;
       } else {
         fresh.push(p);
       }
@@ -106,8 +108,8 @@ export class DirectWriter {
       this.nextRow = first + fresh.length;
     }
     this.stored += fresh.length;
-    this.updated += updates.length;
-    return { inserted: fresh.length, updated: updates.length };
+    this.updated += updated;
+    return { inserted: fresh.length, updated };
   }
 
   get count(): number { return this.rows.size; }
