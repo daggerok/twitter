@@ -68,12 +68,17 @@ export function watchScrollFade(box: HTMLElement | null): (() => void) | undefin
   box.setAttribute('data-scroll-fade', '');
   box.addEventListener('scroll', read, { passive: true });
   window.addEventListener('resize', later);
+  // a card or rows that slide in make the box longer for a moment, and no size changes when they land
+  box.addEventListener('animationend', later);
+  box.addEventListener('transitionend', later);
   watchSizes();
   changes?.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
   read();
   return () => {
     if (frame) cancelAnimationFrame(frame);
     box.removeEventListener('scroll', read);
+    box.removeEventListener('animationend', later);
+    box.removeEventListener('transitionend', later);
     window.removeEventListener('resize', later);
     sizes?.disconnect();
     changes?.disconnect();
