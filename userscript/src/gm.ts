@@ -3,7 +3,7 @@
 import type { Post } from '../../shared/post';
 
 export type RunMode = 'full' | 'incremental';
-export type StopReason = 'stopped' | 'caught_up' | 'end_of_timeline' | 'max_posts' | 'max_minutes' | 'rate_limited' | 'left_profile';
+export type StopReason = 'stopped' | 'caught_up' | 'end_of_timeline' | 'max_posts' | 'max_minutes' | 'rate_limited' | 'left_profile' | 'connection_lost';
 
 export type Run = {
   run_id: string;

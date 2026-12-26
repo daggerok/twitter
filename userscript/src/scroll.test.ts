@@ -2,7 +2,10 @@
 /// <reference lib="esnext" />
 import { describe, expect, test } from 'bun:test';
 import { samplePost } from '../../shared/post.test';
-import { isRetryLabel, pageKey, TimelineFeed } from './scroll';
+import type { StopReason } from './gm';
+import { isRetryLabel, pageKey, runSync, TimelineFeed } from './scroll';
+import { DEFAULTS } from './settings';
+import type { Sink } from './sink';
 
 describe('TimelineFeed', () => {
   test('pageKey: one profile tab of one account, the handle in any case', () => {
@@ -31,5 +34,58 @@ describe('the Retry card of X', () => {
   });
   test('other buttons of the page are not it', () => {
     expect(['Читать', 'Показать ещё', 'Повторить попытку позже или никогда', '', 'Retry later'].map(isRetryLabel)).toEqual([false, false, false, false, false]);
+  });
+});
+
+describe('the end of the timeline and a lost connection', () => {
+  // a page with no cards and no buttons, timers that fire at once: only the decisions of the run are left
+  const read = async (feed: TimelineFeed, online: () => boolean = () => true, during: (note: string) => void = () => {}) => {
+    const keys = ['window', 'document', 'location', 'navigator', 'setTimeout', 'Event'] as const;
+    const g = globalThis as unknown as Record<string, unknown>;
+    const saved = keys.map((k) => [k, Object.getOwnPropertyDescriptor(g, k)] as const);
+    const nothing = { querySelector: () => null, querySelectorAll: () => [] };
+    const real = setTimeout;
+    const set = (k: string, value: unknown) => Object.defineProperty(g, k, { value, configurable: true, writable: true });
+    set('window', { innerHeight: 800, scrollBy: () => {}, scrollTo: () => {}, dispatchEvent: () => true });
+    set('document', { ...nothing, body: { ...nothing, scrollHeight: 0 }, visibilityState: 'visible' });
+    set('location', { pathname: '/demo' });
+    set('navigator', { get onLine() { return online(); } });
+    set('setTimeout', (fn: () => void) => real(fn, 0));
+    const notes: string[] = [];
+    try {
+      const sink = { posts: new Map(), add: () => 0 } as unknown as Sink;
+      const settings = { ...DEFAULTS, idleScrolls: 1, restEvery: 1000 };
+      const run = await runSync({ handle: 'demo', mode: 'full', newestId: '', settings, sink, onProgress: (_s, _f, n) => { notes.push(n); during(n); }, isStopped: () => notes.length > 500 }, feed);
+      return { stop: run.stop as StopReason, notes };
+    } finally {
+      saved.forEach(([k, d]) => { if (d) Object.defineProperty(g, k, d); else delete g[k]; });
+    }
+  };
+
+  test('with a working connection it is the end', async () => {
+    expect((await read(new TimelineFeed())).stop).toBe('end_of_timeline');
+  });
+
+  test('a request with no answer: tried again, then the run says the connection was lost', async () => {
+    const feed = new TimelineFeed();
+    feed.onStatus(0);
+    const r = await read(feed);
+    expect(r.stop).toBe('connection_lost');
+    expect(r.notes.filter((n) => n.startsWith('connection was lost'))).toHaveLength(3);
+  });
+
+  test('offline: the run waits for the connection and does not end on its own', async () => {
+    let checks = 0;
+    const feed = new TimelineFeed();
+    const r = await read(feed, () => (checks += 1) > 20);
+    expect(r.notes).toContain('no connection: waiting for it');
+    expect(r.stop).toBe('end_of_timeline');
+  });
+
+  test('posts that arrive after the break clear it', async () => {
+    const feed = new TimelineFeed();
+    feed.onOffline();
+    const r = await read(feed, () => true, (n) => { if (n.startsWith('connection was lost')) feed.onTimeline([], 'demo/posts'); });
+    expect(r.stop).toBe('end_of_timeline');
   });
 });
