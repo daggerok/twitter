@@ -10,14 +10,12 @@ The posts of X (Twitter) profiles you follow, kept in your own Google Sheet and 
   - [Troubleshooting](#troubleshooting)
   - [Getting started](#getting-started)
   - [Sheet columns](#sheet-columns)
-  - [License](#license)
 - [Оглавление](#russian)
   - [Как пользоваться](#kak-polzovatsya)
   - [Возможности](#vozmozhnosti)
   - [Если что-то не работает](#ne-rabotaet)
   - [Запуск для разработки](#zapusk)
   - [Столбцы таблицы](#stolbtsy-tablitsy)
-  - [Лицензия](#licenziya)
 
 ---
 
@@ -147,13 +145,6 @@ bun run userscript   # only the script, dist/x-sync.user.js
 | `likes`, `reposts`, `replies`, `quotes`, `bookmarks`, `views` | the counts at the last read |
 | `first_seen_at`, `last_seen_at` | the first and the last read of the post |
 | `hidden` | your 🙈 mark |
-
-[back to contents](#toc)
-
-<a id="license"></a>
-## License
-
-MIT, see [LICENSE](LICENSE)
 
 [back to contents](#toc)
 
@@ -287,12 +278,5 @@ bun run userscript   # только скрипт, dist/x-sync.user.js
 | `likes`, `reposts`, `replies`, `quotes`, `bookmarks`, `views` | счётчики на момент последнего чтения |
 | `first_seen_at`, `last_seen_at` | первое и последнее чтение поста |
 | `hidden` | твоя отметка 🙈 |
-
-[к оглавлению](#toc)
-
-<a id="licenziya"></a>
-## Лицензия
-
-MIT, см. [LICENSE](LICENSE)
 
 [к оглавлению](#toc)
