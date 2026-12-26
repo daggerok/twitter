@@ -75,6 +75,7 @@ The posts of X (Twitter) profiles you follow, kept in your own Google Sheet and 
 - One read walks the tabs Posts, Replies and Reposts one after another
 - 👀 Watch reloads the profile every 10 minutes and reads the new posts until you press it again or 🛑
 - 🛑 stops a read, the next ⬇ finishes what a stopped one left out
+- A read that loses the connection waits for it and never counts that as the end of the profile
 - {} saves the posts of the last read as JSON, 🐞 saves the diagnostics
 - ⚙ sets which tabs a read walks, the Watch interval, the pauses between scrolls and the limits of posts and minutes, which are off by default
 - The Tampermonkey menu has a command that reads everything again down to the oldest post, your 🙈 marks stay
@@ -103,6 +104,7 @@ The posts of X (Twitter) profiles you follow, kept in your own Google Sheet and 
 - The Debug Console says `source: dom`, the badge `(dom)`: the script reads the cards on the screen because it does not see the answers of X, such rows have fewer fields. Update the script; if it stays, open an issue. The 🐞 file helps there, but it holds a sample of what X answered, so look into it before you attach it
 - X answers with an error: the read waits 1, 2, 5, 10, then 15 minutes and tries again by itself
 - To read a profile from a clean start delete its tab `X-<handle>` in the spreadsheet and press 👀
+- The badge says `done: connection lost`: the posts stopped coming after the connection broke, press ⬇ again when it is back
 - X shows only a limited part of a long profile, older posts are out of reach
 - Automated collection is against the Terms of Service of X: use it for a few profiles, keep the slow default pauses, at your own risk
 
@@ -213,6 +215,7 @@ MIT, see [LICENSE](LICENSE)
 - Одно чтение проходит вкладки Posts, Replies и Reposts одну за другой
 - 👀 Watch перезагружает профиль каждые 10 минут и читает новые посты, пока не нажмёшь его снова или 🛑
 - 🛑 останавливает чтение, следующее ⬇ дочитает то, что осталось от остановленного
+- Чтение, у которого пропала связь, ждёт её и никогда не считает это концом профиля
 - {} сохраняет посты последнего чтения в JSON, 🐞 сохраняет диагностику
 - ⚙ задаёт, какие вкладки проходит чтение, интервал Watch, паузы между прокрутками и лимиты постов и минут, по умолчанию выключенные
 - В меню Tampermonkey есть команда, которая читает всё заново до самого старого поста, твои отметки 🙈 остаются
@@ -241,6 +244,7 @@ MIT, see [LICENSE](LICENSE)
 - «Консоль отладки» пишет `source: dom`, значок - `(dom)`: скрипт читает карточки с экрана, потому что не видит ответов X, в таких строках меньше полей. Обнови скрипт; если не помогло, открой issue. Там поможет файл 🐞, но в нём есть образец ответа X, поэтому загляни в него, прежде чем прикладывать
 - X отвечает ошибкой: чтение ждёт 1, 2, 5, 10, затем 15 минут и пробует снова само
 - Чтобы прочитать профиль с чистого листа, удали его вкладку `X-<handle>` в таблице и нажми 👀
+- Значок пишет `done: connection lost`: после обрыва связи посты перестали приходить, нажми ⬇ ещё раз, когда связь вернётся
 - X показывает только ограниченную часть длинного профиля, более старые посты недоступны
 - Автоматический сбор противоречит условиям использования X: читай несколько профилей, оставь медленные паузы по умолчанию, на свой риск
 

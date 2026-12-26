@@ -53,6 +53,7 @@ function onX(): void {
     if (r.posts.length) feed.onTimeline(r.posts, pageKey(location.pathname));
   };
   const intercepted = installInterceptor(onPayload, (_op, status) => feed.onStatus(status));
+  window.addEventListener('offline', () => feed.onOffline());
   /**
    * The first page of the tab on screen. X renders it into the HTML and makes no request for it (a freshly loaded profile,
    * or a tab it already has in memory), so the run would start from the rendered cards: the page is asked once more and

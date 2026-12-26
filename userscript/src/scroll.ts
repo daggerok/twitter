@@ -6,7 +6,9 @@
 // Stop reasons: stopped (the Stop button), caught_up (incremental: an id <= the newest stored one),
 // end_of_timeline (idleScrolls scrolls without a new post), max_posts and max_minutes (only when set, off by
 // default: the owner wants a run to go on until the timeline ends or Stop is pressed), rate_limited
-// (no longer produced: on HTTP 429 or the "Something went wrong" card the run waits and clicks Retry until posts return), left_profile (another account or another profile tab opened).
+// (no longer produced: on HTTP 429 or the "Something went wrong" card the run waits and clicks Retry until posts return), left_profile (another account or another profile tab opened),
+// connection_lost (the browser went offline or a request of the timeline got no answer, and no posts came after waiting
+// for the connection: never called the end of the timeline, so the next read goes down again).
 // =========================================================================
 import { compareIds, handleFromPath, sameHandle, tabOfPath, type Post } from '../../shared/post';
 import { scanDom } from './dom-fallback';
@@ -38,6 +40,7 @@ async function whileVisible(): Promise<void> {
 // "Повторить попытку"), so the Retry button is found by its known labels and, failing that, by its place: a short
 // button with an icon in the primary column after the last post card, outside every article.
 const RETRY_WAIT_MIN = [1, 2, 5, 10, 15];
+const LOST_ROUNDS = 3; // times the end of the timeline is tried again after a lost connection
 /** The label of X's Retry button in the languages it is known in (the owner's X is Russian: "Повторить попытку"). */
 export const isRetryLabel = (text: string): boolean => RETRY_LABELS.test(text.trim());
 const RETRY_LABELS = /^(retry|try again|повторить попытку|повторить|reintentar|réessayer|erneut versuchen|riprova|tentar novamente|opnieuw proberen|spróbuj ponownie|yeniden dene|försök igen|prøv igen|再試行|重试|다시 시도)$/i;
@@ -71,6 +74,8 @@ export const pageKey = (pathname: string): string => {
 export class TimelineFeed {
   private queue: { page: string; posts: Post[] }[] = [];
   private rateLimited = false;
+  /** The connection broke and no posts came since: what looks like the end of the timeline may not be it. */
+  lost = false;
   lastApiAt = 0;
   apiPayloads = 0;
 
@@ -78,6 +83,7 @@ export class TimelineFeed {
   onTimeline(posts: Post[], page = ''): void {
     this.queue.push({ page, posts });
     this.lastApiAt = Date.now();
+    this.lost = false;
     this.apiPayloads += 1;
   }
 
@@ -86,8 +92,14 @@ export class TimelineFeed {
     this.queue = this.queue.filter((q) => q.page === page);
   }
 
+  /** `status` 0: the request got no answer at all (network error). */
   onStatus(status: number): void {
     if (status === 429) this.rateLimited = true;
+    if (status === 0) this.onOffline();
+  }
+
+  onOffline(): void {
+    this.lost = true;
   }
 
   /** Posts that arrived and no run has taken yet. */
@@ -114,6 +126,7 @@ export async function runSync(o: RunOptions, feed: TimelineFeed): Promise<RunRes
   let sawFromApi = 0;
   let sawFromDom = 0;
   let retries = 0;          // consecutive Retry clicks, reset when posts arrive
+  let lostRounds = 0;       // ends of the timeline not believed because of the connection, reset when posts arrive
   const seenIds = new Set<string>();
   const startTab = tabOfPath(location.pathname); // Posts, Replies or Reposts: since Nov 2026 each is its own timeline
   const result = (stop: StopReason): RunResult => ({
@@ -182,7 +195,9 @@ export async function runSync(o: RunOptions, feed: TimelineFeed): Promise<RunRes
       if (stop) return result(stop);
     }
 
-    if (sink.posts.size > before) retries = 0;
+    if (sink.posts.size > before) { retries = 0; lostRounds = 0; }
+    // with no interceptor (cards only) a new card is the one sign that the connection is back
+    if (sink.posts.size > before && !feed.apiPayloads && navigator.onLine !== false) feed.lost = false;
     idle = sink.posts.size > before ? 0 : idle + 1;
     if (idle >= s.idleScrolls) {
       // the next page of a real timeline can take X a while (and a "Retry" card): before calling it the end,
@@ -213,7 +228,21 @@ export async function runSync(o: RunOptions, feed: TimelineFeed): Promise<RunRes
       // X's error card is on screen: this is a rate limit, not the end. Back to the loop, whose first check waits and
       // clicks Retry with a growing pause until posts come back or 🛑 is pressed
       if (!grew && errorCardShown()) { idle = 0; continue; }
+      // X shows no card for a lost connection either: wait for it, then try again before giving up
+      if (!grew && (feed.lost || navigator.onLine === false)) {
+        while (navigator.onLine === false) {
+          o.onProgress(sink.posts.size, 0, 'no connection: waiting for it');
+          await sleep(1000);
+          if (o.isStopped()) return result('stopped');
+        }
+        if (lostRounds >= LOST_ROUNDS) return result('connection_lost');
+        lostRounds += 1;
+        o.onProgress(sink.posts.size, 0, `connection was lost: trying again (${lostRounds}/${LOST_ROUNDS})`);
+        idle = 0;
+        continue;
+      }
       if (!grew) return result('end_of_timeline');
+      lostRounds = 0;
       idle = 0;
     }
     if (scrolls % s.restEvery === 0) {

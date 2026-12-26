@@ -53,7 +53,7 @@ function pageCode(): string {
     window.fetch = function (input, init) {
       var res = f.apply(this, arguments);
       var op = opOf(urlOf(input));
-      if (op) res.then(function (r) { if (!r.ok) { post(op, r.status, ''); return; } r.clone().text().then(function (t) { post(op, r.status, t); }).catch(function () {}); }).catch(function () {});
+      if (op) res.then(function (r) { if (!r.ok) { post(op, r.status, ''); return; } r.clone().text().then(function (t) { post(op, r.status, t); }).catch(function () {}); }, function (e) { if (!e || e.name !== 'AbortError') post(op, 0, ''); });
       return res;
     };
   }
@@ -63,7 +63,11 @@ function pageCode(): string {
     proto.open = function (method, url) { this.__xsyncOp = opOf(urlOf(url)); return open.apply(this, arguments); };
     proto.send = function () {
       var op = this.__xsyncOp;
-      if (op) this.addEventListener('load', function () { post(op, this.status, this.status >= 200 && this.status < 300 ? String(this.responseText) : ''); });
+      if (op) {
+        this.addEventListener('load', function () { post(op, this.status, this.status >= 200 && this.status < 300 ? String(this.responseText) : ''); });
+        this.addEventListener('error', function () { post(op, 0, ''); });
+        this.addEventListener('timeout', function () { post(op, 0, ''); });
+      }
       return send.apply(this, arguments);
     };
   }
@@ -125,7 +129,7 @@ export function installInterceptor(onPayload: PayloadHandler, onStatus: StatusHa
           res.then((r) => {
             if (!r.ok) { report(op, r.status, ''); return; }
             r.clone().text().then((text) => report(op, r.status, text)).catch(() => { /* consumed */ });
-          }).catch(() => { /* network error */ });
+          }, (e: unknown) => { if ((e as { name?: string } | null)?.name !== 'AbortError') report(op, 0, ''); });
         }
         return res;
       };
